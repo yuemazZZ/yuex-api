@@ -876,8 +876,6 @@ RegexConstants.PHONE            // 手机号
 ```java
 FlowNotifyConstants.FLOW_TODO_URL            // PC 流程待办页 /flow/flowTodo（通知审批人看新任务）
 FlowNotifyConstants.FLOW_INITIATED_URL       // PC 我的发起页 /flow/flowInitiated（通知发起人看结果）
-FlowNotifyConstants.FLOW_TODO_APP_URL        // App 流程壳·待办 /pages/flow/index?tabKey=flowTodo
-FlowNotifyConstants.FLOW_INITIATED_APP_URL   // App 流程壳·我发起的 /pages/flow/index?tabKey=flowInitiated
 ```
 
 ---
@@ -1441,16 +1439,13 @@ if (user == null) {
 
 | 枚举 | 位置 | 说明 |
 |------|------|------|
-| `BizBusinessType` | `core.enums` | 业务类型: CONTRACTOR(承包商管理) / HAZARD(隐患排查) |
-| `AccidentType` | `core.enums` | 事故类型 21 项（物体打击 / 车辆致害 / 机械 / 触电 / 火灾 / 高处坠落 / 中毒 / 窒息 / 泄漏 等），对应字典 `biz_accident_type`；`code` 与字典 `dict_value` 一致 |
-| `UnitType` | `core.enums` | 单位类型: INTERNAL(`internal` 内部) / CONTRACTOR(`contractor` 承包商)，对应字典 `biz_unit_type` |
-| `DeviceType` | `core.enums` | 设备类型: PC(`pc`) / APP(`app`) / ANDROID(`android`) / IOS(`ios`) / XCX(`xcx`) / SOCIAL(`social`) |
+| `BizBusinessType` | `core.enums` | 业务类型（站内信 `sys_message.business_type`）：当前模板未接入业务类型，枚举值已清空、保留 `code`/`info` 字段骨架（字典 `biz_business_type` 类型保留、数据清空） |
+| `DeviceType` | `core.enums` | 设备类型: PC(`pc`) / APP(`app`) / H5(`h5`) / ANDROID(`android`) / IOS(`ios`) / XCX(`xcx`) / SOCIAL(`social`) |
 | `LoginType` | `core.enums` | 登录类型: PASSWORD / EMAIL / SMS / SOCIAL / XCX |
 | `MessageReadFlag` | `core.enums` | 消息已读状态: UNREAD(未读) / READ(已读)，对应字典 `sys_message_read_flag` |
-| `ConfigTreeType` | `core.enums` | 配置类型（配置域）：当前模板未启用多级配置，枚举值已清空、仅保留文件占位（启用时按字典 `sys_config_tree_type` 补充，并同步初始化菜单与字典） |
+| `ConfigTreeType` | `core.enums` | 配置类型（配置域）：当前模板未启用多级配置，枚举值已清空、保留 `code`/`info` 字段骨架与文件占位（启用时补充枚举值，并按字典 `sys_config_tree_type` 初始化字典、菜单） |
 | `MessageType` | `core.enums` | 消息类型: BIZ(业务) / FLOW(流程) |
 | `QuickEntryLinkType` | `core.enums` | 常用功能跳转类型: ROUTE(站内路由) / EXTERNAL(外链) |
-| `TodoStatus` | `core.enums` | 待办状态: PENDING(未办) / DONE(已办) |
 | `UserStatus` | `core.enums` | 用户状态: OK / DISABLE / DELETED |
 | `UserType` | `core.enums` | 用户类型: SYS_USER(本企业用户) / APP_USER(散户) |
 | `SensitiveStrategy` | `sensitive.core` | 脱敏策略枚举 (17 种) — 见 [@Sensitive 章节](#4-sensitive--数据脱敏) |
@@ -1469,7 +1464,7 @@ if (user == null) {
 | `TaskStatus` | `biz.flow.enums` | 任务状态: PENDING(待办) / APPROVED(已通过) / REJECTED(已驳回) / TRANSFERRED(已转办) / CANCELED(已撤销) / NOT_REACHED(未到达) / SKIPPED(已跳过) |
 | `ExtFieldType` | `biz.flow.enums` | 拓展字段类型: TEXT / IMAGE / FILE / JSON |
 | `HistoryAction` | `biz.flow.enums` | 历史操作类型: SUBMIT(发起) / RESUBMIT(重新提交) / APPROVE(通过) / REJECT(驳回) / TRANSFER(转办) / CANCEL(撤销) |
-| `FlowBusinessType` | `biz.flow.enums` | 流程业务类型: CONTRACTOR(承包商审批) / LEAVE(请假) / EXPENSE(报销)；`code` 同时用作流程的 `flow_key` 与 `business_type` |
+| `FlowBusinessType` | `biz.flow.enums` | 流程业务类型：当前模板未接入流程业务类型，枚举值已清空、保留 `code`/`info` 字段骨架与 `ofCode()`（字典 `biz_flow_business_type` 类型保留、数据清空） |
 
 ---
 

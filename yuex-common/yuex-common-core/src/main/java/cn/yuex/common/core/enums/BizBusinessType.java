@@ -4,7 +4,11 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 业务类型
+ * 业务类型（站内信 sys_message.business_type）
+ *
+ * <p>当前模板未接入具体业务类型，枚举值已清空、保留字段骨架；
+ * 接入业务时在此补充枚举值（{@code code} 需与字典 {@code biz_business_type} 的
+ * {@code dict_value} 保持一致），并同步流程通知映射。</p>
  *
  * @author yuex
  */
@@ -12,20 +16,7 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum BizBusinessType {
 
-    /**
-     * 承包商管理
-     */
-    CONTRACTOR("1", "承包商管理"),
-
-    /**
-     * 隐患排查
-     */
-    HAZARD("2", "隐患排查"),
-
-    /**
-     * 作业安全
-     */
-    WORK_SAFETY("3", "作业安全");
+    ;
 
     /**
      * 类型编码

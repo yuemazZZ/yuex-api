@@ -17,7 +17,9 @@
 --      role_id=3 散户   role_key=app_user ：用户端注册自动授予，不分配菜单
 --      角色 key 常量见 SystemConstants.ADMIN_ROLE_KEY / APP_USER_ROLE_KEY；
 --      散户默认角色分配逻辑见 SysUserServiceImpl#registerUser。
---   4) 多级配置（sys_config_tree）保留：不清理其菜单/字典/数据。
+--   4) 多级配置（sys_config_tree）：菜单保留不删；清空配置数据与配置域字典（本模板不启用配置域）。
+--   5) 业务类型字典清空数据：业务类型枚举（BizBusinessType / FlowBusinessType）清空枚举值、保留字段骨架，
+--      字典类型保留、仅清空字典数据，接入业务时再补枚举值与字典数据（ExtFieldType 属流程通用能力，枚举值与字典都保留）。
 -- 执行顺序：script/sql/ 下按字典序执行；本脚本为一次性增量，重复执行会因主键冲突报错。
 -- =============================================================================
 
@@ -38,3 +40,11 @@ values (3, '散户', 'app_user', 3, '5', 1, 1, '0', '0', 100, 1, '2026-12-03 14:
 
 -- 管理员角色：默认拥有全部菜单（超级管理员按角色判定另行放行，不依赖本表）
 insert into sys_role_menu (role_id, menu_id) select 2, menu_id from sys_menu;
+
+-- 4) 清空多级配置（sys_config_tree）：菜单保留，清空配置数据与配置域字典
+delete from sys_config_tree;
+delete from sys_dict_data where dict_type = 'sys_config_tree_type';
+delete from sys_dict_type where dict_type = 'sys_config_tree_type';
+
+-- 5) 清空业务类型字典数据（字典类型与枚举字段骨架保留，接入业务时再补数据）
+delete from sys_dict_data where dict_type in ('biz_business_type', 'biz_flow_business_type');

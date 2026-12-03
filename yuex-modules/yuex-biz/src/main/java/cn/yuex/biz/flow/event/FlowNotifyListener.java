@@ -6,7 +6,6 @@ import cn.yuex.biz.flow.domain.BizFlowTask;
 import cn.yuex.biz.flow.enums.FlowBusinessType;
 import cn.yuex.biz.flow.enums.FlowInstanceStatus;
 import cn.yuex.biz.mq.producer.BizMessageProducer;
-import cn.yuex.common.core.enums.BizBusinessType;
 import cn.yuex.common.core.enums.MessageType;
 import cn.yuex.system.domain.SysMessage;
 import lombok.RequiredArgsConstructor;
@@ -143,8 +142,7 @@ public class FlowNotifyListener {
                 instance.getTitle(), event.getNodeName()));
             message.setFlowTaskId(task.getTaskId());
             message.setPcUrl(FlowNotifyConstants.FLOW_TODO_URL);
-            message.setAppUrl(FlowNotifyConstants.FLOW_TODO_APP_URL);
-            sendQuietly(producer, message);
+                sendQuietly(producer, message);
         }
     }
 
@@ -173,7 +171,6 @@ public class FlowNotifyListener {
         SysMessage message = newFlowMessage(instance);
         message.setReceiveUserId(initiatorId);
         message.setPcUrl(FlowNotifyConstants.FLOW_INITIATED_URL);
-        message.setAppUrl(FlowNotifyConstants.FLOW_INITIATED_APP_URL);
         if (FlowInstanceStatus.APPROVED == status) {
             message.setTitle("【审批通过】" + instance.getTitle());
             message.setContent(String.format("您发起的「%s」已审批通过。", instance.getTitle()));
@@ -218,7 +215,8 @@ public class FlowNotifyListener {
      * 流程业务类型 → 站内信业务类型
      *
      * <p>两者口径不同：{@link FlowBusinessType} 的 code 是 {@code "contractor"} 这类流程标识，
-     * 而 {@code sys_message.business_type} 走 {@link BizBusinessType}（{@code "1"} 承包商管理 / {@code "2"} 隐患排查）。</p>
+     * 而 {@code sys_message.business_type} 走业务类型枚举（当前模板未接入业务类型，
+     * {@code FlowBusinessType} / {@code BizBusinessType} 均为空骨架，统一置空）。</p>
      *
      * <p>⚠️ 未命中时显式返回空串而非 null：该列可空且默认值为 {@code '1'}，
      * 返回 null 会被 MyBatis-Plus 的 NOT_NULL 插入策略跳过该列，落库后取默认值 {@code '1'}，
@@ -227,12 +225,6 @@ public class FlowNotifyListener {
      * <p>用 debug 而非 warn：未配映射的业务类型每发一条消息都会命中一次，
      * 用 warn 会在日志里刷屏。</p>
      *
-     * <p>先按 code 取枚举再 switch：{@code case} 标签要求编译期常量，枚举的 code 是构造参数用不了，
-     * 直接 switch 字符串就得把 {@code "contractor"} 这类编码抄一遍，枚举改了这里不会跟着报错。
-     * 另外这个 switch 表达式不带 default，**新增流程业务类型若不在此补映射会编译不过**，
-     * 正好兜住「新增业务类型要同步改映射」这件事。多个业务类型同属一个大类时并列写在一个 case 里
-     * （如「承包商审批」与「承包商人员入厂审批」都归「承包商管理」）。</p>
-     *
      * @param flowBusinessType 流程业务类型（biz_flow_instance.business_type）
      * @return 站内信业务类型编码，未配置映射时返回空串
      */
@@ -240,12 +232,10 @@ public class FlowNotifyListener {
         FlowBusinessType flowType = FlowBusinessType.ofCode(flowBusinessType);
         if (flowType == null) {
             log.debug("流程业务类型[{}]未配置站内信业务类型映射，消息 business_type 置空", flowBusinessType);
-            return "";
         }
-        // TODO 新项目接入自己的流程业务类型后，在此按业务大类补 case 分支
-        return switch (flowType) {
-            case CONTRACTOR -> BizBusinessType.CONTRACTOR.getCode();
-        };
+        // TODO 当前模板未接入业务类型（FlowBusinessType / BizBusinessType 均为空骨架），统一置空；
+        //      接入后在此按业务大类补映射（如「承包商审批」→ BizBusinessType.CONTRACTOR）
+        return "";
     }
 
     /**

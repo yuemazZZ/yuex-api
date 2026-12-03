@@ -6,9 +6,10 @@ import lombok.Getter;
 /**
  * 流程业务类型
  *
- * <p>{@code code} 同时用作流程定义 {@code biz_flow_definition.flow_key} 与流程实例
- * {@code biz_flow_instance.business_type}，且必须与字典 {@code biz_flow_business_type}
- * 的 {@code dict_value} 一致（前端各流程页面的业务类型筛选与回显都走该字典）。</p>
+ * <p>当前模板未接入流程业务类型，枚举值已清空、保留字段骨架；
+ * 接入业务时在此补充枚举值（{@code code} 同时用作流程定义 {@code biz_flow_definition.flow_key}
+ * 与流程实例 {@code biz_flow_instance.business_type}，且必须与字典
+ * {@code biz_flow_business_type} 的 {@code dict_value} 一致）。</p>
  *
  * <p>新增业务类型时四处同步：本枚举、字典 {@code biz_flow_business_type}、
  * {@code FlowStatusListener} 中对应的状态回写分支，以及 {@code FlowNotifyListener#toBizBusinessType}
@@ -19,12 +20,17 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public enum FlowBusinessType {
-    /**
-     * 承包商审批
-     */
-    CONTRACTOR("contractor", "承包商审批");
 
+    ;
+
+    /**
+     * 类型编码
+     */
     private final String code;
+
+    /**
+     * 类型说明
+     */
     private final String info;
 
     /**
