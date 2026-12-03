@@ -124,19 +124,19 @@ YueX-api/
 mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `yuex-vue` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;'
 
 # 2. 导入全量安装脚本（main 分支单文件全量，空库首次安装用）
-#    ry_vue_5.X.sql = 应用库基线 V3（main 分支整理：34 张表结构，已折叠 V2 之后的
-#                     4 个增量脚本；种子数据只保留最基础系统数据 —— 根部门 100、
-#                     admin 用户、超级管理员角色、通用菜单/字典/参数/OSS/客户端/常用功能配置，
+#    ry_vue_5.X.sql = 应用库基线 V4（V3 + 20261203 增量折叠：34 张表结构；
+#                     折叠内容：清理死按钮/「字典数据」隐藏路由、内置「管理员/散户」角色、
+#                     业务类型字典数据清空、多级配置增加 config_key 列；
+#                     种子数据只保留最基础系统数据 —— 根部门 100、admin 用户、
+#                     超级管理员/管理员/散户角色、通用菜单/字典/参数/OSS/客户端/常用功能配置，
 #                     不含业务数据与演示数据）
 #    ry_job.sql     = SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库；
 #                     仅导出 4 张配置表的数据，运行态/日志表只出结构）
 mysql -u root -p yuex-vue < script/sql/ry_vue_5.X.sql
 mysql -u root -p yuex-vue < script/sql/ry_job.sql
 
-# 3. 增量脚本（基线 V3 之后按日期追加，按文件名字典序执行）
-#    空库首次安装：导完 V3 全量脚本后，还需按顺序执行下方增量脚本；
-#    已有库：只执行尚未执行过的增量脚本。
-mysql -u root -p yuex-vue < script/sql/20261203_clean_dead_menu_and_add_default_roles.sql
+# 3. 增量脚本（当前基线 V4 已包含全部既有变更，空库首次安装无需再执行增量脚本；
+#    后续新增变更仍按「20YYMMDD_动作_对象.sql」追加，按文件名字典序执行）
 
 # 4. 修改 yuex-admin/src/main/resources/application-dev.yml 中的数据库和 Redis 连接
 
@@ -323,7 +323,7 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 | 访问管理端接口 `/system/**` 等 | `app_user` 一律拒绝（无论是否被分配权限） | `SecurityConfig` 拦截器 |
 | 访问用户端接口 `/client/**` | `sys_user` / `app_user` 均可 | `/client/**` 已加入 `security.excludes` |
 
-> **内置角色**（初始化脚本种子，见 `script/sql/20261203_clean_dead_menu_and_add_default_roles.sql`）：`superadmin`（超级管理员，`user_id=1` 特权 + 角色判定）、`admin`（管理员，拥有全部菜单权限）、`app_user`（散户，注册自动授予、不分配菜单）。
+> **内置角色**（初始化脚本 `ry_vue_5.X.sql` 种子）：`superadmin`（超级管理员，`user_id=1` 特权 + 角色判定）、`admin`（管理员，拥有全部菜单权限）、`app_user`（散户，注册自动授予、不分配菜单）。
 
 ### 核心实现：app_user 无法访问管理端接口
 
@@ -1510,10 +1510,10 @@ java -jar target/yuex-admin.jar
 
 | 脚本 | 内容 |
 |------|------|
-| `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 V3，34 张表：结构 + 最基础系统种子数据，已折叠 V2 之后的全部 4 个增量脚本；不含业务数据与演示数据） |
+| `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V4** = V3 + `20261203` 增量折叠，34 张表：结构 + 最基础系统种子数据；不含业务数据与演示数据） |
 | `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_job` / `sj_system_user` 4 张配置表带数据） |
 
-> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql`（V3）已包含 `20261021`（流程条目判定表）、`20261026`（流程节点 `pick_assignee`）、`20261117`（`app.version` 参数）、`20261127`（初始密码强制修改开关）四个增量，空库导入后无需再执行增量脚本。种子数据只保留根部门 100、admin 用户、超级管理员角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**后续变更仍走 `script/sql/` 下的增量脚本**，不再回改全量脚本。
+> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V4** —— 在 V3（已折叠 `20261021` 流程条目判定表、`20261026` 流程节点 `pick_assignee`、`20261117` `app.version` 参数、`20261127` 初始密码强制修改开关）基础上，又折叠了 `20261203_clean_dead_menu_and_add_default_roles` 增量：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色（管理员持全部菜单，散户注册自动授予）、清空业务类型字典数据、多级配置增加全局唯一且可为空的 `config_key` 列。空库导入 V4 后无需再执行任何增量脚本。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**后续变更仍走 `script/sql/` 下的增量脚本**，不再回改全量脚本。
 
 > 仓库中**不存在** Oracle / PostgreSQL / SQL Server 的建表脚本（CLAUDE.md 规则 6 明确「仅保留 MySQL 方言」）。
 
