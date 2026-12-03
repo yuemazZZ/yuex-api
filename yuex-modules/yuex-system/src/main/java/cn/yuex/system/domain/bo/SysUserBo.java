@@ -1,6 +1,5 @@
 package cn.yuex.system.domain.bo;
 
-import cn.yuex.common.core.constant.SystemConstants;
 import cn.yuex.common.core.xss.Xss;
 import cn.yuex.common.mybatis.core.domain.BaseEntity;
 import cn.yuex.system.domain.SysUser;
@@ -115,10 +114,6 @@ public class SysUserBo extends BaseEntity {
 
     public SysUserBo(Long userId) {
         this.userId = userId;
-    }
-
-    public boolean isSuperAdmin() {
-        return SystemConstants.SUPER_ADMIN_ID.equals(this.userId);
     }
 
 }

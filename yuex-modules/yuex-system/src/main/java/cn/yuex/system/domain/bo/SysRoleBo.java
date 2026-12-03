@@ -1,6 +1,5 @@
 package cn.yuex.system.domain.bo;
 
-import cn.yuex.common.core.constant.SystemConstants;
 import cn.yuex.common.mybatis.core.domain.BaseEntity;
 import cn.yuex.system.domain.SysRole;
 import io.github.linpeilie.annotations.AutoMapper;
@@ -85,10 +84,6 @@ public class SysRoleBo extends BaseEntity {
 
     public SysRoleBo(Long roleId) {
         this.roleId = roleId;
-    }
-
-    public boolean isSuperAdmin() {
-        return SystemConstants.SUPER_ADMIN_ID.equals(this.roleId);
     }
 
 }

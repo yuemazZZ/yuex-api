@@ -51,9 +51,10 @@ public class SysRegisterService {
             validateCaptcha(phonenumber, registerBody.getCode(), registerBody.getUuid());
         }
         SysUserBo sysUser = new SysUserBo();
-        // 用户账号、姓名复用手机号
+        // 用户账号、姓名、手机号复用注册手机号（phone 字段需一并写入，否则 registerUser 复用手机号时会置空账号）
         sysUser.setUserName(phonenumber);
         sysUser.setNickName(phonenumber);
+        sysUser.setPhonenumber(phonenumber);
         sysUser.setPassword(BCrypt.hashpw(password));
         sysUser.setUserType(userType);
 

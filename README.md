@@ -133,9 +133,10 @@ mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `yuex-vue` DEFAULT CHARACTER 
 mysql -u root -p yuex-vue < script/sql/ry_vue_5.X.sql
 mysql -u root -p yuex-vue < script/sql/ry_job.sql
 
-# 3. 增量脚本
-#    V3 全量脚本已包含此前全部变更，空库首次安装无需再执行任何增量脚本；
-#    后续新增变更仍在此目录下按「20YYMMDD_动作_对象.sql」命名追加，按字典序执行。
+# 3. 增量脚本（基线 V3 之后按日期追加，按文件名字典序执行）
+#    空库首次安装：导完 V3 全量脚本后，还需按顺序执行下方增量脚本；
+#    已有库：只执行尚未执行过的增量脚本。
+mysql -u root -p yuex-vue < script/sql/20261203_clean_dead_menu_and_add_default_roles.sql
 
 # 4. 修改 yuex-admin/src/main/resources/application-dev.yml 中的数据库和 Redis 连接
 
@@ -318,9 +319,11 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 |------|------|---------|
 | 管理端登录 `/auth/login` | 仅 `sys_user`，`app_user` 拒绝 | `cn.yuex.web.controller.admin.AuthController` |
 | 用户端登录 `/client/auth/login` | `app_user` 与 `sys_user` 均可 | `cn.yuex.web.controller.client.AppAuthController` |
-| 用户端注册 `/client/auth/register` | 强制 `userType = app_user`（管理端无注册入口） | `AppAuthController` |
+| 用户端注册 `/client/auth/register` | 强制 `userType = app_user`（管理端无注册入口），注册成功后默认授予「散户」角色（`role_key = app_user`） | `AppAuthController` / `SysUserServiceImpl#registerUser` |
 | 访问管理端接口 `/system/**` 等 | `app_user` 一律拒绝（无论是否被分配权限） | `SecurityConfig` 拦截器 |
 | 访问用户端接口 `/client/**` | `sys_user` / `app_user` 均可 | `/client/**` 已加入 `security.excludes` |
+
+> **内置角色**（初始化脚本种子，见 `script/sql/20261203_clean_dead_menu_and_add_default_roles.sql`）：`superadmin`（超级管理员，`user_id=1` 特权 + 角色判定）、`admin`（管理员，拥有全部菜单权限）、`app_user`（散户，注册自动授予、不分配菜单）。
 
 ### 核心实现：app_user 无法访问管理端接口
 
@@ -832,18 +835,10 @@ CacheNames.SYS_CONFIG_TREE     // 多级配置节点缓存（#30d，按 ID 存�
 
 ### `SystemConstants` — 系统常量（角色 roleKey / 配置键）
 ```java
-SystemConstants.SUPER_ADMIN_ROLE_KEY  // 超级管理员角色 roleKey: "superadmin"
-SystemConstants.ADMIN_ROLE_KEY        // 管理员角色 roleKey: "admin"
-SystemConstants.CONTRACTOR_ROLE_KEY   // 承包商人员角色 roleKey: "contractor"
-SystemConstants.ENGINEER_ROLE_KEY     // 工程师角色 roleKey: "engineer"
-SystemConstants.MANAGER_ROLE_KEY      // 经理角色 roleKey: "manager"
-SystemConstants.DEPUTY_MANAGER_ROLE_KEY // 副经理角色 roleKey: "deputyManager"
-SystemConstants.GENERAL_MANAGER_ROLE_KEY        // 总经理角色 roleKey: "generalManager"
-SystemConstants.DEPUTY_GENERAL_MANAGER_ROLE_KEY // 副总经理角色 roleKey: "deputyGeneralManager"
-SystemConstants.DIRECTOR_ROLE_KEY               // 总监角色 roleKey: "director"
-SystemConstants.DEPUTY_DIRECTOR_ROLE_KEY        // 副总监角色 roleKey: "deputyDirector"
-SystemConstants.MONITOR_ROLE_KEY                // 监视角色 roleKey: "monitor"
-SystemConstants.SUPERVISOR_ROLE_KEY             // 主管角色 roleKey: "supervisor"
+SystemConstants.SUPER_ADMIN_ROLE_KEY  // 超级管理员角色 roleKey: "superadmin"（权限判定的唯一依据：持有该角色即视为超管）
+SystemConstants.ADMIN_ROLE_KEY        // 管理员角色 roleKey: "admin"（初始化脚本种子角色，拥有全部菜单权限）
+SystemConstants.APP_USER_ROLE_KEY     // 散户默认角色 roleKey: "app_user"（用户端注册自动授予，不分配菜单）
+SystemConstants.SUPER_ADMIN_ID        // 超级管理员账号 ID: 1L（仅初始化脚本/无登录态兜底使用，不要用于权限判定）
 SystemConstants.CONFIG_KEY_INIT_PASSWORD              // 用户初始密码参数键: "sys.user.initPassword"（登录密码等于它且开关开启时强制改密）
 SystemConstants.CONFIG_KEY_FORCE_CHANGE_INIT_PASSWORD // 初始密码强制修改开关参数键: "sys.user.forceChangeInitPwd"（true 开 / false 关）
 ```
@@ -1452,7 +1447,7 @@ if (user == null) {
 | `DeviceType` | `core.enums` | 设备类型: PC(`pc`) / APP(`app`) / ANDROID(`android`) / IOS(`ios`) / XCX(`xcx`) / SOCIAL(`social`) |
 | `LoginType` | `core.enums` | 登录类型: PASSWORD / EMAIL / SMS / SOCIAL / XCX |
 | `MessageReadFlag` | `core.enums` | 消息已读状态: UNREAD(未读) / READ(已读)，对应字典 `sys_message_read_flag` |
-| `ConfigTreeType` | `core.enums` | 配置类型（配置域）: ACCIDENT_LEVEL(事故级别)，对应 `sys_config_tree.config_type` 与字典 `sys_config_tree_type` |
+| `ConfigTreeType` | `core.enums` | 配置类型（配置域）：当前模板未启用多级配置，枚举值已清空、仅保留文件占位（启用时按字典 `sys_config_tree_type` 补充，并同步初始化菜单与字典） |
 | `MessageType` | `core.enums` | 消息类型: BIZ(业务) / FLOW(流程) |
 | `QuickEntryLinkType` | `core.enums` | 常用功能跳转类型: ROUTE(站内路由) / EXTERNAL(外链) |
 | `TodoStatus` | `core.enums` | 待办状态: PENDING(未办) / DONE(已办) |

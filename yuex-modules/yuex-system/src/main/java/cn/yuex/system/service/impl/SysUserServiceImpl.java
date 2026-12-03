@@ -294,11 +294,13 @@ public class SysUserServiceImpl implements ISysUserService, UserService {
     /**
      * 校验用户是否允许操作
      *
+     * <p>持有超级管理员角色（role_key = superadmin）的账号受保护，不允许被其他管理员操作。</p>
+     *
      * @param userId 用户ID
      */
     @Override
     public void checkUserAllowed(Long userId) {
-        if (ObjectUtil.isNotNull(userId) && LoginHelper.isSuperAdmin(userId)) {
+        if (ObjectUtil.isNotNull(userId) && roleMapper.isSuperAdminRole(userId)) {
             throw new ServiceException("不允许操作超级管理员用户");
         }
     }
@@ -346,17 +348,34 @@ public class SysUserServiceImpl implements ISysUserService, UserService {
     /**
      * 注册用户信息
      *
+     * <p>用户端自助注册：注册成功后默认授予「散户」角色（{@link SystemConstants#APP_USER_ROLE_KEY}），
+     * 保证注册用户具备角色/权限链路；角色种子缺失时只记录告警、不阻断注册（由管理员后续补授）。</p>
+     *
      * @param user 用户信息
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean registerUser(SysUserBo user) {
         user.setCreateBy(0L);
         user.setUpdateBy(0L);
         // 用户账号复用手机号
         user.setUserName(user.getPhonenumber());
         SysUser sysUser = MapstructUtils.convert(user, SysUser.class);
-        return baseMapper.insert(sysUser) > 0;
+        if (baseMapper.insert(sysUser) <= 0) {
+            return false;
+        }
+        // 注册用户默认授予「散户」角色
+        Long defaultRoleId = roleMapper.selectRoleIdByKey(SystemConstants.APP_USER_ROLE_KEY);
+        if (ObjectUtil.isNull(defaultRoleId)) {
+            log.warn("默认散户角色[{}]不存在，注册用户[{}]未分配角色", SystemConstants.APP_USER_ROLE_KEY, user.getUserName());
+            return true;
+        }
+        SysUserRole userRole = new SysUserRole();
+        userRole.setUserId(sysUser.getUserId());
+        userRole.setRoleId(defaultRoleId);
+        userRoleMapper.insert(userRole);
+        return true;
     }
 
     /**
@@ -536,9 +555,9 @@ public class SysUserServiceImpl implements ISysUserService, UserService {
 
         List<Long> roleList = new ArrayList<>(Arrays.asList(roleIds));
 
-        // 非超级管理员，禁止包含超级管理员角色
-        if (!LoginHelper.isSuperAdmin(userId)) {
-            roleList.remove(SystemConstants.SUPER_ADMIN_ID);
+        // 非超级管理员账号，禁止包含超级管理员角色（按 role_key=superadmin 识别角色）
+        if (!roleMapper.isSuperAdminRole(userId)) {
+            roleList.removeAll(roleMapper.selectSuperAdminRoleIds());
         }
 
         // 移除超管角色后若无剩余角色，说明仅选了超管角色且不允许分配，显式报错

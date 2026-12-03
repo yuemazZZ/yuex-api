@@ -93,8 +93,11 @@ public class SysRoleVo implements Serializable {
      */
     private boolean flag = false;
 
+    /**
+     * 是否为超级管理员角色（按 role_key 判定，不依赖 role_id = 1 的主键约定）
+     */
     public boolean isSuperAdmin() {
-        return SystemConstants.SUPER_ADMIN_ID.equals(this.roleId);
+        return SystemConstants.SUPER_ADMIN_ROLE_KEY.equals(this.roleKey);
     }
 
 }

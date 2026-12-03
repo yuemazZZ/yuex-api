@@ -176,20 +176,22 @@ public class LoginHelper {
     /**
      * 是否为超级管理员
      *
-     * @param userId 用户ID
-     * @return 结果
-     */
-    public static boolean isSuperAdmin(Long userId) {
-        return SystemConstants.SUPER_ADMIN_ID.equals(userId);
-    }
-
-    /**
-     * 是否为超级管理员
+     * <p>按当前登录用户是否持有 {@code superadmin} 角色判定（角色权限快照在登录时写入会话），
+     * 不再依赖 {@code user_id = 1} 的硬编码约定；无登录态（定时任务、异步线程等）返回 false。</p>
      *
      * @return 结果
      */
     public static boolean isSuperAdmin() {
-        return isSuperAdmin(getUserId());
+        try {
+            LoginUser loginUser = getLoginUser();
+            if (ObjectUtil.isNull(loginUser) || ObjectUtil.isEmpty(loginUser.getRolePermission())) {
+                return false;
+            }
+            return loginUser.getRolePermission().contains(SystemConstants.SUPER_ADMIN_ROLE_KEY);
+        } catch (Exception e) {
+            // 非 Web 请求线程没有 Sa-Token 上下文，按非超管处理
+            return false;
+        }
     }
 
     /**

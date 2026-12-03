@@ -167,6 +167,17 @@ public class SysRoleServiceImpl implements ISysRoleService, RoleService {
     }
 
     /**
+     * 判断用户是否持有超级管理员角色
+     *
+     * @param userId 用户ID
+     * @return true 持有超级管理员角色
+     */
+    @Override
+    public boolean isSuperAdminRole(Long userId) {
+        return baseMapper.isSuperAdminRole(userId);
+    }
+
+    /**
      * 通过角色ID查询角色
      *
      * @param roleId 角色ID
@@ -221,23 +232,28 @@ public class SysRoleServiceImpl implements ISysRoleService, RoleService {
     /**
      * 校验角色是否允许操作
      *
+     * <p>超级管理员角色按 {@code role_key = superadmin} 识别，不再依赖 {@code role_id = 1} 的主键约定。</p>
+     *
      * @param role 角色信息
      */
     @Override
     public void checkRoleAllowed(SysRoleBo role) {
-        if (ObjectUtil.isNotNull(role.getRoleId()) && LoginHelper.isSuperAdmin(role.getRoleId())) {
-            throw new ServiceException("不允许操作超级管理员角色");
-        }
         String[] keys = new String[]{SystemConstants.SUPER_ADMIN_ROLE_KEY, SystemConstants.ADMIN_ROLE_KEY};
         // 新增不允许使用 管理员标识符
         if (ObjectUtil.isNull(role.getRoleId())
             && StringUtils.equalsAny(role.getRoleKey(), keys)) {
             throw new ServiceException("不允许使用系统内置管理员角色标识符!");
         }
-        // 修改不允许修改 管理员标识符
         if (ObjectUtil.isNotNull(role.getRoleId())) {
             SysRole sysRole = baseMapper.selectById(role.getRoleId());
-            // 如果标识符不相等 判断为修改了管理员标识符
+            if (ObjectUtil.isNull(sysRole)) {
+                throw new ServiceException("角色不存在!");
+            }
+            // 超级管理员角色不允许修改/删除/改状态/改数据权限
+            if (StringUtils.equals(SystemConstants.SUPER_ADMIN_ROLE_KEY, sysRole.getRoleKey())) {
+                throw new ServiceException("不允许操作超级管理员角色");
+            }
+            // 标识符不相等 判断为修改了管理员标识符
             if (!StringUtils.equals(sysRole.getRoleKey(), role.getRoleKey())) {
                 if (StringUtils.equalsAny(sysRole.getRoleKey(), keys)) {
                     throw new ServiceException("不允许修改系统内置管理员角色标识符!");

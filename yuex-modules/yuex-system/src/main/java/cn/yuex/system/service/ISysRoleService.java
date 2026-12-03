@@ -73,6 +73,17 @@ public interface ISysRoleService {
     List<Long> selectRoleListByUserId(Long userId);
 
     /**
+     * 判断用户是否持有超级管理员角色
+     *
+     * <p>按 {@code sys_role.role_key = superadmin} 判定，是超管身份的唯一判定口径，
+     * 不依赖 {@code user_id = 1} / {@code role_id = 1} 的主键约定。</p>
+     *
+     * @param userId 用户ID
+     * @return true 持有超级管理员角色
+     */
+    boolean isSuperAdminRole(Long userId);
+
+    /**
      * 通过角色ID查询角色
      *
      * @param roleId 角色ID

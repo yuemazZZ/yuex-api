@@ -21,12 +21,7 @@ public enum UserType {
     /**
      * 散户
      */
-    APP_USER("app_user"),
-
-    /**
-     * 承包商（负责人账号在承包商审批通过后自动开通，人员账号在承包商人员列表手工开通）
-     */
-    CONTRACTOR_USER("contractor_user");
+    APP_USER("app_user");
 
     /**
      * 用户类型标识（用于 token、权限识别等）

@@ -9,7 +9,6 @@ import cn.yuex.common.core.utils.MapstructUtils;
 import cn.yuex.common.core.utils.StreamUtils;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.core.utils.TreeBuildUtils;
-import cn.yuex.common.satoken.utils.LoginHelper;
 import cn.yuex.system.domain.SysMenu;
 import cn.yuex.system.domain.SysRole;
 import cn.yuex.system.domain.SysRoleMenu;
@@ -67,8 +66,8 @@ public class SysMenuServiceImpl implements ISysMenuService {
     public List<SysMenuVo> selectMenuList(SysMenuBo menu, Long userId) {
         List<SysMenuVo> menuList;
         LambdaQueryWrapper<SysMenu> wrapper = new LambdaQueryWrapper<>();
-        // 管理员显示所有菜单信息 不是管理员 按用户id过滤菜单
-        if (!LoginHelper.isSuperAdmin(userId)) {
+        // 超级管理员显示所有菜单信息 不是管理员 按用户id过滤菜单（按 role_key=superadmin 判定）
+        if (!roleMapper.isSuperAdminRole(userId)) {
             // 通过用户id获取角色id 通过角色id获取菜单id 然后in菜单
             wrapper.inSql(SysMenu::getMenuId, baseMapper.buildMenuByUserSql(userId));
         }
@@ -114,7 +113,7 @@ public class SysMenuServiceImpl implements ISysMenuService {
     @Override
     public List<SysMenu> selectMenuTreeByUserId(Long userId) {
         List<SysMenu> menus;
-        if (LoginHelper.isSuperAdmin(userId)) {
+        if (roleMapper.isSuperAdminRole(userId)) {
             menus = baseMapper.selectMenuTreeAll();
         } else {
             LambdaQueryWrapper<SysMenu> wrapper = new LambdaQueryWrapper<>();

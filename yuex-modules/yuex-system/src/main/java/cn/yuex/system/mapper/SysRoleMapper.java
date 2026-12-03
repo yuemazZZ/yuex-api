@@ -1,5 +1,8 @@
 package cn.yuex.system.mapper;
 
+import cn.hutool.core.util.ObjectUtil;
+import cn.yuex.common.core.constant.SystemConstants;
+import cn.yuex.common.core.utils.StreamUtils;
 import cn.yuex.common.mybatis.annotation.DataColumn;
 import cn.yuex.common.mybatis.annotation.DataPermission;
 import cn.yuex.common.mybatis.core.mapper.BaseMapperPlus;
@@ -30,6 +33,54 @@ public interface SysRoleMapper extends BaseMapperPlus<SysRole, SysRoleVo> {
         return """
                 select role_id from sys_user_role where user_id = %d
             """.formatted(userId);
+    }
+
+    /**
+     * 根据角色 roleKey 查询角色ID
+     *
+     * <p>用于按约定角色标识取内置角色（如用户端注册默认授予「散户」角色）。</p>
+     *
+     * @param roleKey 角色标识
+     * @return 角色ID；不存在返回 null
+     */
+    default Long selectRoleIdByKey(String roleKey) {
+        SysRole role = this.selectOne(new LambdaQueryWrapper<SysRole>()
+            .select(SysRole::getRoleId)
+            .eq(SysRole::getRoleKey, roleKey));
+        return ObjectUtil.isNull(role) ? null : role.getRoleId();
+    }
+
+    /**
+     * 判断用户是否持有超级管理员角色
+     *
+     * <p>按 {@code sys_role.role_key = superadmin} 判定，不依赖用户ID/角色ID 的主键约定，
+     * 供权限计算、数据权限绕过、超管账号保护等场景统一使用。</p>
+     *
+     * @param userId 用户ID
+     * @return true 持有超级管理员角色
+     */
+    default boolean isSuperAdminRole(Long userId) {
+        if (ObjectUtil.isNull(userId)) {
+            return false;
+        }
+        return this.exists(new LambdaQueryWrapper<SysRole>()
+            .eq(SysRole::getRoleKey, SystemConstants.SUPER_ADMIN_ROLE_KEY)
+            .inSql(SysRole::getRoleId, this.buildRoleByUserSql(userId)));
+    }
+
+    /**
+     * 查询超级管理员角色的角色ID列表
+     *
+     * <p>分配角色时用于剔除超管角色：非超级管理员账号不允许被授予该角色。</p>
+     *
+     * @return 超级管理员角色ID列表
+     */
+    default List<Long> selectSuperAdminRoleIds() {
+        return StreamUtils.toList(
+            this.selectList(new LambdaQueryWrapper<SysRole>()
+                .select(SysRole::getRoleId)
+                .eq(SysRole::getRoleKey, SystemConstants.SUPER_ADMIN_ROLE_KEY)),
+            SysRole::getRoleId);
     }
 
     /**

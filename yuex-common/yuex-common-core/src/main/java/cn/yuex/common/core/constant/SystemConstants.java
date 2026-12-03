@@ -68,67 +68,22 @@ public interface SystemConstants {
     String INNER_LINK = "InnerLink";
 
     /**
-     * 超级管理员角色 roleKey
+     * 超级管理员角色 roleKey（权限判定的唯一依据：持有该角色即视为超级管理员）
      */
     String SUPER_ADMIN_ROLE_KEY = "superadmin";
 
     /**
-     * 管理员角色 roleKey
+     * 管理员角色 roleKey（初始化脚本种子角色，持有者拥有全部菜单权限）
      */
     String ADMIN_ROLE_KEY = "admin";
 
     /**
-     * 承包商人员角色 roleKey（负责人 / 人员开通承包商账号时的默认角色）
+     * 散户默认角色 roleKey（用户端注册时自动授予，不分配菜单）
      */
-    String CONTRACTOR_ROLE_KEY = "contractor";
+    String APP_USER_ROLE_KEY = "app_user";
 
     /**
-     * 工程师角色 roleKey（检修作业审批：一般检修作业的使用单位 / 管理单位审批人候选）
-     */
-    String ENGINEER_ROLE_KEY = "engineer";
-
-    /**
-     * 经理角色 roleKey（检修作业审批：重要检修作业的使用单位 / 管理单位审批人候选）
-     */
-    String MANAGER_ROLE_KEY = "manager";
-
-    /**
-     * 副经理角色 roleKey（检修作业审批：重要检修作业的使用单位 / 管理单位审批人候选）
-     */
-    String DEPUTY_MANAGER_ROLE_KEY = "deputyManager";
-
-    /**
-     * 总经理角色 roleKey
-     */
-    String GENERAL_MANAGER_ROLE_KEY = "generalManager";
-
-    /**
-     * 副总经理角色 roleKey
-     */
-    String DEPUTY_GENERAL_MANAGER_ROLE_KEY = "deputyGeneralManager";
-
-    /**
-     * 总监角色 roleKey
-     */
-    String DIRECTOR_ROLE_KEY = "director";
-
-    /**
-     * 副总监角色 roleKey
-     */
-    String DEPUTY_DIRECTOR_ROLE_KEY = "deputyDirector";
-
-    /**
-     * 班长角色 roleKey（检修作业：当班班长指派监护人）
-     */
-    String MONITOR_ROLE_KEY = "monitor";
-
-    /**
-     * 主管角色 roleKey
-     */
-    String SUPERVISOR_ROLE_KEY = "supervisor";
-
-    /**
-     * 超级管理员ID
+     * 超级管理员账号 ID（仅初始化脚本约定与无登录态兜底使用，禁止用于权限判定；权限判定统一按 {@link #SUPER_ADMIN_ROLE_KEY}）
      */
     Long SUPER_ADMIN_ID = 1L;
 
