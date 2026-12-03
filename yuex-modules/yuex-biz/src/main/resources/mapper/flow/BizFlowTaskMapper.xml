@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.yuex.biz.flow.mapper.BizFlowTaskMapper">
+
+    <!-- 物理删除指定实例下排序大于指定值的下游任务（绕过逻辑删除，避免未到达占位任务堆积脏数据） -->
+    <delete id="physicalDeleteDownstream">
+        DELETE FROM biz_flow_task
+        WHERE instance_id = #{instanceId}
+          AND node_sort &gt; #{afterSort}
+    </delete>
+
+</mapper>

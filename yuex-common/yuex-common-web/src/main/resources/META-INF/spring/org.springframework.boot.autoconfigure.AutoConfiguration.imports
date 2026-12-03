@@ -1,0 +1,5 @@
+cn.yuex.common.web.config.CaptchaConfig
+cn.yuex.common.web.config.FilterConfig
+cn.yuex.common.web.config.I18nConfig
+cn.yuex.common.web.config.ResourcesConfig
+cn.yuex.common.web.config.UndertowConfig

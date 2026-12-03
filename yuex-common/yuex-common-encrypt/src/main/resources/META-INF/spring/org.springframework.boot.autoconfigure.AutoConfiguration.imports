@@ -1,0 +1,3 @@
+cn.yuex.common.encrypt.config.EncryptorAutoConfiguration
+cn.yuex.common.encrypt.config.ApiDecryptAutoConfiguration
+

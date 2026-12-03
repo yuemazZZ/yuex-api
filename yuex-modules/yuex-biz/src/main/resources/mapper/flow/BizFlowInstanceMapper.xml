@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.yuex.biz.flow.mapper.BizFlowInstanceMapper">
+
+    <!--
+        我的发起：当前发起人 ∪ 曾在任一轮发起过。
+
+        1. 必须拆成 UNION，不能写成 `initiator_id = #{userId} OR EXISTS (...)` —— 那样主表的
+           idx_initiator 会失效（OR 两侧访问路径不同），退化成实例表全扫 + filesort。拆成两段后各吃各的：
+           第一段 ref/idx_initiator，第二段从 idx_operator 驱动、回表走 PRIMARY。
+        2. 第二段用 join 而不是 `instance_id in (子查询)`：后者能否吃到主键全看优化器的代价估算，
+           数据量小时会直接退化成全扫；写成嵌套循环则是确定的。
+           两段各自的过滤列都有对应索引（idx_initiator 含 business_type、idx_operator 含 action，
+           见 script/sql/20260921_add_flow_query_index.sql）。
+           ⚠️ 别拿当前库的 EXPLAIN 当结论：实例 6 行 / 历史 19 行下代价估算全是噪声，实测走的是
+           uk_business（business_type 上的常量等值）且把 join 翻成从 i 驱动，看不到这两个索引。
+           行数上来后按上述索引收敛。
+        3. 第二段天然出重复行 —— 同一人对同一实例既有 submit 又有 resubmit（驳回后本人重新提交）。
+           这里不写 distinct，靠 UNION 自身的去重语义收敛（实测重复行只出一条）。
+           ⚠️ 若把 union 改成 union all，这里会立刻冒重复行。
+        4. 两侧都用 * ：分支1是单表、分支2 的 i.* 与它同表同序，列集合永远一致；写显式列清单反而会
+           在加字段时只改一边。注意第二段必须限定 i.* —— h 与 i 都有 instance_id，不限定即歧义。
+        5. 自定义 SQL 不追加 @TableLogic，两张表的 del_flag 都要显式带上。
+        6. 动作码与 businessType 由参数传入，不在 SQL 里写死枚举字面量（枚举改了 SQL 会跟着错）。
+    -->
+    <select id="selectInitiatedPage" resultType="cn.yuex.biz.flow.domain.vo.BizFlowInstanceVo">
+        select *
+        from (
+            select *
+            from biz_flow_instance
+            where del_flag = '0'
+              and initiator_id = #{userId}
+            <if test="businessType != null">
+              and business_type = #{businessType}
+            </if>
+            union
+            select i.*
+            from biz_flow_history h
+                     inner join biz_flow_instance i on i.instance_id = h.instance_id and i.del_flag = '0'
+            where h.del_flag = '0'
+              and h.operator_id = #{userId}
+              and h.action in (#{submitAction}, #{resubmitAction})
+            <if test="businessType != null">
+              and i.business_type = #{businessType}
+            </if>
+        ) t
+        order by t.start_time desc
+    </select>
+
+</mapper>

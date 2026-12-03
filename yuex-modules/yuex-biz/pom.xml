@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>cn.yuex</groupId>
+        <artifactId>yuex-modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>yuex-biz</artifactId>
+
+    <description>
+        biz业务模块
+    </description>
+
+    <dependencies>
+
+        <!-- 依赖 system 模块（复用用户/部门等系统能力，其余 yuex-common-* 依赖由 system 传递引入） -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-system</artifactId>
+        </dependency>
+
+        <!-- 数据翻译 @Translation（VO 昵称等字段声明式翻译），不依赖 system 的传递引入 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-translation</artifactId>
+        </dependency>
+
+    </dependencies>
+
+</project>

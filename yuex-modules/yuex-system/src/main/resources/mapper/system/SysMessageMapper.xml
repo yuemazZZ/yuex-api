@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.yuex.system.mapper.SysMessageMapper">
+
+    <select id="selectMessageVoPage" resultType="cn.yuex.system.domain.vo.SysMessageVo">
+        select m.message_id, m.receive_user_id, m.title, m.content, m.message_type, m.business_type,
+               m.business_id, m.flow_task_id, m.pc_url, m.app_url, m.read_flag, m.read_time, m.create_time,
+               u.nick_name as receive_nick_name
+        from sys_message m
+            left join sys_user u on u.user_id = m.receive_user_id
+        ${ew.getCustomSqlSegment}
+    </select>
+
+    <select id="selectMessageVoList" resultType="cn.yuex.system.domain.vo.SysMessageVo">
+        select m.message_id, m.receive_user_id, m.title, m.content, m.message_type, m.business_type,
+               m.business_id, m.flow_task_id, m.pc_url, m.app_url, m.read_flag, m.read_time, m.create_time,
+               u.nick_name as receive_nick_name
+        from sys_message m
+            left join sys_user u on u.user_id = m.receive_user_id
+        ${ew.getCustomSqlSegment}
+    </select>
+
+</mapper>

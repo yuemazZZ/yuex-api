@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>yuex-vue-plus</artifactId>
+        <groupId>cn.yuex</groupId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <modules>
+        <module>yuex-common-bom</module>
+        <module>yuex-common-social</module>
+        <module>yuex-common-core</module>
+        <module>yuex-common-doc</module>
+        <module>yuex-common-excel</module>
+        <module>yuex-common-idempotent</module>
+        <module>yuex-common-job</module>
+        <module>yuex-common-log</module>
+        <module>yuex-common-mail</module>
+        <module>yuex-common-mybatis</module>
+        <module>yuex-common-oss</module>
+        <module>yuex-common-ratelimiter</module>
+        <module>yuex-common-redis</module>
+        <module>yuex-common-satoken</module>
+        <module>yuex-common-security</module>
+        <module>yuex-common-sms</module>
+        <module>yuex-common-web</module>
+        <module>yuex-common-translation</module>
+        <module>yuex-common-sensitive</module>
+        <module>yuex-common-json</module>
+        <module>yuex-common-encrypt</module>
+        <module>yuex-common-websocket</module>
+        <module>yuex-common-sse</module>
+        <module>yuex-common-mq</module>
+    </modules>
+
+    <artifactId>yuex-common</artifactId>
+    <packaging>pom</packaging>
+
+    <description>
+        common 通用模块
+    </description>
+
+</project>

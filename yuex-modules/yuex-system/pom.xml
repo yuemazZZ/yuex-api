@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>cn.yuex</groupId>
+        <artifactId>yuex-modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>yuex-system</artifactId>
+
+    <description>
+        system系统模块
+    </description>
+
+    <dependencies>
+        <!-- 通用工具-->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-core</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-doc</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-mybatis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-translation</artifactId>
+        </dependency>
+
+        <!-- OSS功能模块 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-oss</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-log</artifactId>
+        </dependency>
+
+        <!-- excel-->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-excel</artifactId>
+        </dependency>
+
+        <!-- SMS功能模块 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-sms</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-security</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-web</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-idempotent</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-sensitive</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-encrypt</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-websocket</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-sse</artifactId>
+        </dependency>
+
+        <!-- RabbitMQ 消息队列模块 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-mq</artifactId>
+        </dependency>
+
+    </dependencies>
+
+</project>

@@ -1,0 +1,279 @@
+# CLAUDE.md
+
+> **YueX-api** — YueX-Vue-Plus 后端服务。本文档是 AI 辅助开发的约束与指南，所有代码生成与修改必须遵守。
+
+---
+
+## 项目概述
+
+- **技术栈**: Spring Boot 3.5 + MyBatis Plus + Sa-Token + Redisson + SnailJob
+- **Java**: 17，入口类 `cn.yuex.YueXApplication`（`yuex-admin/`）
+- **包根路径**: `cn.yuex`
+- **许可证**: MIT
+- **前端**: 见姊妹仓库 **YueX-front**（管理端 `plus-ui/`、用户端 `plus-ui-client/`）
+
+### 模块结构
+
+```
+yuex-admin/          # 🚀 启动模块（端口 8899）
+yuex-common/         # 📦 24 个公共子模块（core/enums/exception/utils/constant/...）
+yuex-modules/        # 🧩 业务模块（system/biz/job/generator/demo）
+yuex-extend/         # 🔌 扩展服务（monitor-admin/snailjob-server）
+script/              # 🛠 运维脚本 + SQL
+```
+
+---
+
+## 核心原则（必须遵守）
+
+### 1. 写代码必须加注释
+
+**所有新增的类、接口、方法、字段都必须有注释**，注释使用中文，风格与现有代码一致：
+
+- **类/接口**: `/** 一句话描述 */` + `@author yuex`
+- **字段**: 每个字段上方 `/** 字段含义 */`
+- **公开方法**: `/** 方法描述 */` + `@param` / `@return`（有参数/返回值时）
+- **复杂逻辑**: 方法体内用 `//` 行注释解释关键步骤
+
+```java
+/** 用户状态枚举 */
+@Getter
+@AllArgsConstructor
+public enum UserStatus {
+    /** 正常 */
+    OK("0", "正常"),
+    /** 停用 */
+    DISABLE("1", "停用"),
+    /** 删除 */
+    DELETED("2", "删除");
+
+    private final String code;
+    private final String info;
+}
+```
+
+### 2. 不要重复造轮子
+
+**写任何代码前，先检查项目中是否已有现成实现**。以下是常见的"已有轮子"清单，新增功能前务必对照：
+
+| 需求 | 已有实现 | 位置 |
+|------|----------|------|
+| 字符串工具 | `StringUtils`（继承 commons-lang3） | `cn.yuex.common.core.utils` |
+| 日期工具 | `DateUtils`（继承 commons-lang3） | `cn.yuex.common.core.utils` |
+| 对象转换 | `MapstructUtils` / `ObjectUtils` | `cn.yuex.common.core.utils` |
+| 树形构建 | `TreeBuildUtils` | `cn.yuex.common.core.utils` |
+| JSON 处理 | `yuex-common-json` 模块 | `cn.yuex.common.json` |
+| 统一响应 | `R<T>` | `cn.yuex.common.core.domain.R` |
+| 分页响应 | `TableDataInfo<T>` / `PageQuery` | `cn.yuex.common.mybatis.core.page` |
+| 分页排序 | `PageQuery.build()` 自动处理排序安全 | `PageQuery` |
+| 实体基类 | `BaseEntity`（含审计字段） | `cn.yuex.common.mybatis.core.domain` |
+| Mapper 基类 | `BaseMapperPlus<T, V>`（含 selectVo* 方法） | `cn.yuex.common.mybatis.core.mapper` |
+| Controller 基类 | `BaseController`（含 toAjax/redirect） | `cn.yuex.common.web.core` |
+| 业务异常 | `ServiceException` | `cn.yuex.common.core.exception` |
+| i18n 异常 | `BaseException` 子类 | `cn.yuex.common.core.exception.base` |
+| 校验分组 | `AddGroup` / `EditGroup` / `QueryGroup` | `cn.yuex.common.core.validate` |
+| 操作日志 | `@Log` 注解 | `yuex-common-log` |
+| 防重提交 | `@RepeatSubmit` 注解 | `yuex-common-idempotent` |
+| 接口限流 | `@RateLimiter` 注解 | `yuex-common-ratelimiter` |
+| 数据脱敏 | `@Sensitive` 注解 | `yuex-common-sensitive` |
+| 数据翻译 | `@Translation` 注解 | `yuex-common-translation` |
+| 数据权限 | `@DataPermission` / `DataPermissionHelper` | `yuex-common-mybatis` |
+| Excel 导入导出 | `yuex-common-excel` | `yuex-common-excel` |
+| 分布式锁 | `@Lock4j` 注解 | lock4j |
+| OSS 存储 | `OssService` 接口 | `cn.yuex.common.core.service` |
+| 短信发送 | `yuex-common-sms`（sms4j） | `yuex-common-sms` |
+| 邮件发送 | `yuex-common-mail` | `yuex-common-mail` |
+| 第三方登录 | `yuex-common-social`（JustAuth） | `yuex-common-social` |
+| API 加解密 | `@ApiEncrypt` 注解 | `yuex-common-encrypt` |
+| 跨模块数据访问 | 优先 `cn.yuex.common.core.service.*`，其次对方模块的 service 接口 | 见 README「模块间数据访问规则」 |
+| 获取当前登录用户 | `LoginHelper` | `cn.yuex.common.satoken.utils` |
+| Spring 容器 | `SpringUtils` | `cn.yuex.common.core.utils` |
+| 国际化消息 | `MessageUtils` | `cn.yuex.common.core.utils` |
+| 字典校验 | `@DictPattern` | `cn.yuex.common.core.validate.dicts` |
+| 枚举校验 | `@EnumPattern` | `cn.yuex.common.core.validate.enumd` |
+
+**不确定是否有现成工具时，先搜索 `yuex-common-core` 和 README 再写新代码。**
+
+### 3. 新增内容必须更新 README
+
+**每次新增以下内容时，必须在根目录 `README.md` 的对应章节同步更新：**
+
+- **枚举类** → `README.md` → 后端开发手册 → "枚举类" 表格
+- **常量**（Constants 接口） → `README.md` → 后端开发手册 → "全局常量"
+- **公共工具方法** → `README.md` → 后端开发手册 → "工具类一览" 表格
+- **异常类** → `README.md` → 后端开发手册 → "异常体系" 速查表
+- **自定义注解** → `README.md` → 后端开发手册 → "注解速查表"
+- **AOP 切面** → `README.md` → 后端开发手册 → "AOP 切面" 表格
+- **校验注解** → `README.md` → 后端开发手册 → "校验注解" 表格
+
+更新格式遵循 README 现有风格：表格 + 包路径 + 说明。不写长篇 PR 描述式的段落。
+
+### 4. 用户端接口路径规则
+
+**用户端（client）接口路径 = 管理端（admin）接口路径 + `/client` 前缀。**
+
+- 管理端 `/system/user/getInfo` → 用户端 `/client/system/user/getInfo`
+- 用户端 Controller 类名以 `App` 开头（如 `AppSysUserController`），与管理端 `SysUserController` 区分
+- 管理端 Controller 放在 `cn.yuex.system.controller.admin` 包下（`system`/`monitor` 子包）
+- 用户端 Controller 放在 `cn.yuex.system.controller.client` 包下
+- 管理端 `yuex-admin` 模块的认证接口位于 `cn.yuex.web.controller.admin`，用户端认证接口位于 `cn.yuex.web.controller.client`
+
+### 5. 多端用户类型隔离规则
+
+用户类型由 `UserType` 枚举定义：`SYS_USER("sys_user")`（本企业用户）、`APP_USER("app_user")`（散户）。同一 `sys_user` 表存储多类用户，通过 `userType` 字段区分。
+
+| 场景 | 规则 |
+|------|------|
+| 管理端登录 `/auth/login` | 仅允许 `sys_user`，`app_user` 直接拒绝 |
+| 用户端登录 `/client/auth/login` | `app_user` 与 `sys_user` 均可 |
+| 用户端注册 `/client/auth/register` | 强制 `userType = app_user`（管理端无注册入口） |
+| 访问管理端接口 `/system/**` 等 | `app_user` 一律拒绝（`SecurityConfig` 拦截器统一拦截） |
+| 访问用户端接口 `/client/**` | `sys_user` / `app_user` 均可（`/client/**` 已加入 `security.excludes`） |
+
+**核心实现**：`SecurityConfig` 拦截器的 `check()` 中，登录校验后判断 `UserType.APP_USER.equals(LoginHelper.getUserType())` 则抛 `ServiceException`。由于 `/client/**` 已从拦截器排除，该判断仅作用于管理端接口，实现「app_user 有权限也不能访问管理端」而不影响用户端未来鉴权（`SaPermissionImpl` 保持不动）。
+
+### 6. SQL 脚本增量修改规范
+
+数据库结构或字典数据的变更（新增表、新增字段、重命名字段、改默认值、改注释、新增字典等）**不得直接修改** `script/sql/` 下的全量安装脚本（`ry_vue_5.X.sql`、`ry_job.sql`，仅保留 MySQL 方言）。
+
+| 场景 | 规则 |
+|------|------|
+| 新增/修改字段、默认值、注释、字段名 | 写在**新的增量脚本**中，通过 `ALTER TABLE` 在运行时修正 |
+| 新增表 | 写在增量脚本中，通过 `CREATE TABLE` 建立；业务表以 `biz_` 开头（见规则 7） |
+| 新增字典类型 / 字典数据 | 写在增量脚本中，`INSERT` 对应 `sys_dict_type` / `sys_dict_data` |
+| 增量脚本位置与命名 | 放在 `script/sql/` 下，文件名与文件头注释均**标注日期时间**（如 `20260912_add_xxx.sql`）；ISO 日期文件名天然按字典序排列，可按 `20*.sql` 顺序执行 |
+| INSERT 写法 | 必须带**显式列名**：`insert into t (a, b) values (...)`；禁止位置式写法（列序变动会静默错位） |
+| 主键取值 | 紧随全量安装脚本现有最大值递增，避免冲突 |
+
+> 含义：全量安装脚本保持基线不变，所有演进通过带时间戳的增量脚本完成；存量库需手动执行对应增量脚本才会生效。
+
+> **基线重置说明**：main 分支的 `ry_vue_5.X.sql` 已于 **2026-12-03** 整理为 **基线 V3（单文件全量安装）**：34 张表结构，已折叠原 V2 之后的 4 个增量脚本（`20261021_add_biz_flow_item_decision`、`20261026_alter_biz_flow_node_add_pick_assignee`、`20261117_add_app_version_config`、`20261127_add_force_change_init_password_config`），并从模板中移除「业务待办」功能（表/菜单/字典/快捷入口）。种子数据只保留最基础系统数据（根部门 100、admin 用户、超级管理员角色、通用菜单/字典/参数/OSS/客户端/常用功能配置，不含业务数据与演示数据）。`ry_job.sql` 仍为 **基线 V1**（`sj_*` 23 张表，其中仅 4 张配置表带数据）。**自 V3 起**，`script/sql/` 下不再保留已折叠的增量脚本，新变更仍按日期增量脚本追加。
+
+### 7. 业务表命名规范
+
+业务模块新增数据库表，表名**必须以 `biz_` 开头**（如 `biz_contractor`、`biz_contractor_user`），与系统核心表 `sys_*` 区分。实体类、Mapper、Service 等 Java 命名不受此限制，仅数据库表名需带 `biz_` 前缀。
+
+### 8. 敏感数据脱敏规范
+
+查询接口返回体（VO/DTO）中的**手机号、身份证**字段必须脱敏，使用 `@Sensitive` 注解：
+
+| 字段 | 脱敏方式 |
+|------|---------|
+| 手机号 | `@Sensitive(strategy = SensitiveStrategy.PHONE)` |
+| 身份证 | `@Sensitive(strategy = SensitiveStrategy.ID_CARD)` |
+
+脱敏在 Jackson 序列化返回 JSON 时自动生效；仅当用户查看本人信息（个人中心）时可豁免。
+
+**注意**：`@Sensitive` **只加在返回体（VO）上**；入参（Bo/请求体）不加，数据库仍存明文，脱敏仅在序列化返回时生效。
+
+### 9. Mapper XML 与表一一对应，空着也要建
+
+新增表 / 实体 / Mapper 时，**同时建一个同名 `XxxMapper.xml`**，即使当下没有任何自定义 SQL。位置 `src/main/resources/mapper/<业务域>/`（与 `src/main/java/cn/yuex/<业务域>/mapper/` 同域），namespace 写 Mapper 全限定名，内容只留根节点：
+
+```xml
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.yuex.system.mapper.SysQuickEntryMapper">
+</mapper>
+```
+
+理由：规则「复杂 SQL 写 XML」要求复杂 SQL 写进 XML，先有文件占位，写第一条自定义 SQL 时不必现找目录、现起名、现对 namespace；文件与表一一对应后，查「这张表有没有自定义 SQL」不用满仓库搜。空壳不影响启动（`mapperLocations: classpath*:mapper/**/*Mapper.xml` 扫到空文件不报错）。
+
+---
+
+## 代码风格规范
+
+### Java
+
+#### 格式化（遵循 `.editorconfig`）
+- **缩进**: 4 空格，禁止 Tab
+- **编码**: UTF-8
+- **换行符**: LF
+- **行尾**: 去除尾部空格
+- **文件末尾**: 保留一个空行（`insert_final_newline = true`）
+
+#### 命名规范
+- **类名**: `UpperCamelCase`，POJO 惯例 — 实体不加后缀、BO 后缀 `Bo`、VO 后缀 `Vo`、DTO 后缀 `DTO`
+- **方法/字段**: `lowerCamelCase`
+- **常量**: `UPPER_SNAKE_CASE`，声明在 `*Constants` 接口中
+- **包名**: 全小写，`.` 分隔
+- **枚举值**: 英文大写 + 中文 `info` 描述
+- **Service 实现类**: `XxxServiceImpl`，接口 `IXxxService`（MyBatis Plus 风格，不用 `I` 前缀时保持一致）
+- **Mapper**: `XxxMapper`
+
+#### 类与注解
+- 实体使用 Lombok: `@Data`、`@Accessors(chain = true)`（可选）、`@TableName`
+- Service 实现: `@Slf4j @RequiredArgsConstructor @Service`，通过 `private final XxxMapper baseMapper` 注入 Mapper
+- Controller: `@Validated @RequiredArgsConstructor @RestController @RequestMapping("...")`
+- `@Serial private static final long serialVersionUID = 1L` — 所有 `Serializable` 类必备
+- 工具类: 私有构造器 + `@Deprecated` 标记（参考 `StringUtils`、`DateUtils`）
+
+#### 导入
+- 禁止通配符 `*` 导入（IDE 设置 auto-import 阈值 999）
+- 静态导入可用于常量（`import static cn.yuex.common.core.constant.Constants.*`）
+
+#### 分层规范
+```
+Controller  →  @SaCheckPermission + @Log + @RepeatSubmit（写操作）
+            →  接收 BO，返回 R<T> / TableDataInfo<T>
+Service     →  接口方法有 Javadoc，实现用 Wrappers.lambdaQuery()
+Mapper      →  extends BaseMapperPlus<Entity, Vo>，使用 selectVo* 系列方法
+```
+
+#### 数据验证
+- Controller: `@Validated(AddGroup.class) @RequestBody XxxBo` 分组验证
+- 编程式: `ValidatorUtils.validate(obj)`
+- 不要吞异常，抛 `ServiceException` 代替返回 null/错误码
+
+#### 异常选择决策树
+```
+业务校验失败、数据冲突 → ServiceException(message)
+登录/认证/授权          → UserException / NotLoginException
+验证码                  → CaptchaException / CaptchaExpireException
+文件/OSS               → FileException / OssException
+需要 i18n 支持          → 继承 BaseException 新建异常类
+框架自动抛出            → DuplicateKeyException、NotPermissionException 等（由各模块 handler 处理）
+```
+
+**绝对禁止**: `catch` 后不做处理（吞异常）、返回错误码代替抛异常、在 Controller 中 try-catch 所有逻辑。
+
+#### 模块间数据访问（硬性规则）
+- **禁止** 跨模块直接注入 Mapper / 业务查询写 SQL JOIN 联表 `system` 模块的表（尤其 `sys_user` 用户表、`sys_dept` 部门表）；统计分析场景可以联表
+- **可以** 调用对方模块的 service 接口，但**不得**绕过 service 直接注入其 Mapper
+- **优先** 使用 `cn.yuex.common.core.service.*` 包中定义的通用能力接口（用户/部门/角色/字典/参数/OSS 等）；若该包内没有所需能力，直接调用对方模块的 service 接口即可（如 `ISysMessageService`），无需为此新建通用接口
+- 示例: 其他模块查用户信息应调用 `UserService.selectUserById()`，不能 `SysUserMapper.selectById()`；写站内信可调用 `ISysMessageService.insertByBo()`
+
+---
+
+## 常用命令
+
+```bash
+# 后端启动（需要先启动 Redis、MySQL）
+mvn spring-boot:run -pl yuex-admin
+
+# 跳过测试打包
+mvn clean package -DskipTests
+
+# 运行测试
+mvn test
+```
+
+---
+
+## 开发流程
+
+1. **理解需求** → 确定改动范围和涉及的模块
+2. **检查已有轮子** → 搜索 `yuex-common-core`、`README.md` 确认无重复
+3. **编写代码** → 遵循命名、注释、分层规范
+4. **更新 README** → 如有新增枚举/常量/工具方法/异常/注解，同步更新 README 对应表格
+5. **自测** → 确保不影响已有功能
+
+---
+
+## 参考
+
+- **项目 README**: `README.md`（后端开发手册）
+- **上游项目**: [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)
+- **`.editorconfig`**: 格式化基准配置

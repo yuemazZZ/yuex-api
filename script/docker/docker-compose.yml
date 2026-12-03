@@ -1,0 +1,171 @@
+services:
+  mysql:
+    image: mysql:8.0.42
+    container_name: mysql
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+      # root 密码
+      MYSQL_ROOT_PASSWORD: root
+      # 初始化数据库(后续的初始化sql会在这个库执行)
+      MYSQL_DATABASE: yuex-vue
+    ports:
+      - "3306:3306"
+    volumes:
+      # 数据挂载
+      - /docker/mysql/data/:/var/lib/mysql/
+      # 配置挂载
+      - /docker/mysql/conf/:/etc/mysql/conf.d/
+    command:
+      # 将mysql8.0默认密码策略 修改为 原先 策略 (mysql8.0对其默认策略做了更改 会导致密码无法匹配)
+      --default-authentication-plugin=mysql_native_password
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_general_ci
+      --explicit_defaults_for_timestamp=true
+      --lower_case_table_names=1
+    privileged: true
+    network_mode: "host"
+
+  nginx-web:
+    image: nginx:1.30.7
+    container_name: nginx-web
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # 证书映射
+      - /docker/nginx/cert:/etc/nginx/cert
+      # 配置文件映射
+      - /docker/nginx/conf/nginx.conf:/etc/nginx/nginx.conf
+      # 页面目录
+      - /docker/nginx/html:/usr/share/nginx/html
+      # 日志目录
+      - /docker/nginx/log:/var/log/nginx
+    privileged: true
+    network_mode: "host"
+
+  redis:
+    image: redis:7.2.11
+    container_name: redis
+    ports:
+      - "6379:6379"
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+    volumes:
+      # 配置文件
+      - /docker/redis/conf:/redis/config:rw
+      # 数据文件
+      - /docker/redis/data/:/redis/data/:rw
+    command: "redis-server /redis/config/redis.conf"
+    privileged: true
+    network_mode: "host"
+
+  minio:
+    # pgsty 开源社区 fork 重新维护的最新版 minio
+    image: pgsty/minio:RELEASE.2026-02-14T12-00-00Z
+    container_name: minio
+    ports:
+      # api 端口
+      - "9000:9000"
+      # 控制台端口
+      - "9001:9001"
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+      # 管理后台用户名
+      MINIO_ROOT_USER: yuex
+      # 管理后台密码，最小8个字符
+      MINIO_ROOT_PASSWORD: yuex@123..
+      # https需要指定域名
+      #MINIO_SERVER_URL: "https://xxx.com:9000"
+      #MINIO_BROWSER_REDIRECT_URL: "https://xxx.com:9001"
+      # 开启压缩 on 开启 off 关闭
+      MINIO_COMPRESS: "off"
+      # 扩展名 .pdf,.doc 为空 所有类型均压缩
+      MINIO_COMPRESS_EXTENSIONS: ""
+      # mime 类型 application/pdf 为空 所有类型均压缩
+      MINIO_COMPRESS_MIME_TYPES: ""
+    volumes:
+      # 映射当前目录下的data目录至容器内/data目录
+      - /docker/minio/data:/data
+      # 映射配置目录
+      - /docker/minio/config:/root/.minio/
+    command: server --address ':9000' --console-address ':9001' /data  # 指定容器中的目录 /data
+    privileged: true
+    network_mode: "host"
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    environment:
+      TZ: Asia/Shanghai
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"   # AMQP 协议端口
+      - "15672:15672" # 管理后台端口
+    volumes:
+      - /docker/rabbitmq/data:/var/lib/rabbitmq
+    privileged: true
+    network_mode: "host"
+
+  yuex-server:
+    image: yuex/yuex-server:5.6.2
+    container_name: yuex-server
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+      # 与 application.yml 的 server.port 对齐（nginx upstream 也指向 8899）
+      SERVER_PORT: 8899
+      # snail-job 客户端端口，与 application-*.yml 的 2${server.port} 同口径
+      SNAIL_PORT: 28899
+    volumes:
+      # 配置文件
+      - /docker/server/logs/:/yuex/server/logs/
+      # skywalking 探针
+#      - /docker/skywalking/agent/:/yuex/skywalking/agent
+    privileged: true
+    network_mode: "host"
+
+  yuex-monitor-admin:
+    image: yuex/yuex-monitor-admin:5.6.2
+    container_name: yuex-monitor-admin
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+    volumes:
+      # 配置文件
+      - /docker/monitor/logs/:/yuex/monitor/logs
+    privileged: true
+    network_mode: "host"
+
+  portainer:
+    image: portainer/portainer-ce:2.45.4
+    container_name: portainer
+    ports:
+      # Web 管理界面（HTTPS）
+      - "9443:9443"
+    volumes:
+      # 挂载 docker.sock，用于管理本机容器
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 数据目录
+      - /docker/portainer/data:/data
+    privileged: true
+
+  yuex-snailjob-server:
+    image: yuex/yuex-snailjob-server:5.6.2
+    container_name: yuex-snailjob-server
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+    ports:
+      - "8020:8020"
+      - "17999:17999"
+    volumes:
+      - /docker/snailjob/logs/:/yuex/snailjob/logs
+    privileged: true
+    network_mode: "host"
