@@ -44,7 +44,8 @@ import java.util.function.Function;
  *
  * <p>树的完整性（父节点归属、祖级列表、同级重名）全部在这一层把关，接口层不做业务校验。</p>
  *
- * <p>缓存：{@code queryById} 带 {@code CacheNames.SYS_CONFIG_TREE} 缓存（@Translation 的 ID→名称翻译按行调用它），
+ * <p>缓存：{@code queryById} / {@code queryByConfigKey} 带 {@code CacheNames.SYS_CONFIG_TREE} 缓存
+ * （{@code @Translation} 的 key→名称翻译按行调用 {@code queryByConfigKey}），
  * 三个写方法一律清空整组而不是按 key 精确删 —— 树是一个整体（改父节点会连带动子孙），
  * 且本表节点量级很小，全清比逐个推算「这次改动影响到哪几个 key」更不容易漏。</p>
  *
@@ -80,12 +81,16 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
         if (StringUtils.isNotBlank(node.getConfigValue())) {
             tree.putExtra("configValue", node.getConfigValue());
         }
+        // 配置键随节点下发（业务选中后按 key 保存、翻译走 CONFIG_TREE_KEY_TO_NAME）；为空时不带该键
+        if (StringUtils.isNotBlank(node.getConfigKey())) {
+            tree.putExtra("configKey", node.getConfigKey());
+        }
     };
 
     /**
      * 查询多级配置
      *
-     * <p>带缓存：{@code @Translation} 的 ID→名称翻译按行逐条调用它，不缓存就是每次序列化都查一次库。</p>
+     * <p>带缓存：树接口按节点回显、以及按 ID 拼全路径名时都会走它。</p>
      *
      * @param id 主键
      * @return 多级配置
@@ -94,6 +99,25 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
     @Override
     public SysConfigTreeVo queryById(Long id) {
         return baseMapper.selectVoById(id);
+    }
+
+    /**
+     * 按配置键查询多级配置
+     *
+     * <p>带缓存：{@code @Translation} 的 key→名称翻译按行逐条调用它，不缓存就是每次序列化都查一次库；
+     * 缓存 key 加 {@code key:} 前缀，避免与按 ID 缓存的条目（缓存 key 是纯数字）混用。</p>
+     *
+     * @param configKey 配置键
+     * @return 多级配置；不存在返回 null
+     */
+    @Cacheable(cacheNames = CacheNames.SYS_CONFIG_TREE, key = "'key:' + #configKey")
+    @Override
+    public SysConfigTreeVo queryByConfigKey(String configKey) {
+        if (StringUtils.isBlank(configKey)) {
+            return null;
+        }
+        return baseMapper.selectVoOne(Wrappers.lambdaQuery(SysConfigTree.class)
+            .eq(SysConfigTree::getConfigKey, configKey));
     }
 
     /**
@@ -167,6 +191,7 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
         LambdaQueryWrapper<SysConfigTree> lqw = Wrappers.lambdaQuery();
         lqw.eq(bo.getParentId() != null, SysConfigTree::getParentId, bo.getParentId());
         lqw.like(StringUtils.isNotBlank(bo.getName()), SysConfigTree::getName, bo.getName());
+        lqw.like(StringUtils.isNotBlank(bo.getConfigKey()), SysConfigTree::getConfigKey, bo.getConfigKey());
         lqw.eq(StringUtils.isNotBlank(bo.getConfigType()), SysConfigTree::getConfigType, bo.getConfigType());
         lqw.eq(StringUtils.isNotBlank(bo.getConfigValue()), SysConfigTree::getConfigValue, bo.getConfigValue());
         // 先按父节点分组再按同级顺序，保证前端 handleTree 组装出的兄弟节点有序（删了 del_flag=0 的记录，靠 @TableLogic 自动过滤）
@@ -188,6 +213,7 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
         SysConfigTree add = MapstructUtils.convert(bo, SysConfigTree.class);
         fillAncestors(add);
         checkNameUnique(add);
+        checkConfigKeyUnique(add);
         boolean flag = baseMapper.insert(add) > 0;
         if (flag) {
             bo.setId(add.getId());
@@ -235,6 +261,7 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
             updateChildren(update.getId(), update.getAncestors(), old.getAncestors());
         }
         checkNameUnique(update);
+        checkConfigKeyUnique(update);
         return baseMapper.updateById(update) > 0;
     }
 
@@ -267,21 +294,24 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
     }
 
     /**
-     * 通过配置ID查询配置名称（{@code @Translation} 的 CONFIG_TREE_ID_TO_NAME 走这里）
+     * 通过配置键查询配置名称（{@code @Translation} 的 CONFIG_TREE_KEY_TO_NAME 走这里）
      *
      * <p>返回的是「顶级 → 本级」的全路径名（如 {@code 企业/日常排查}），与树接口上的 label 一致
      * —— 同一份展示口径：不同分支下的同名节点（中心/日常排查 与 车间/日常排查）在列表里要能区分开。</p>
      *
-     * @param ids 配置ID串逗号分隔
-     * @return 配置名称串逗号分隔
+     * @param keys 配置键串逗号分隔（对应 sys_config_tree.config_key）
+     * @return 配置名称串逗号分隔（查不到的键跳过）
      */
     @Override
-    public String selectConfigTreeNameByIds(String ids) {
+    public String selectConfigTreeNameByKeys(String keys) {
         // 走代理调用，否则类内自调用绕开 @Cacheable，缓存形同虚设（同 SysDeptServiceImpl#selectDeptNameByIds）
         ISysConfigTreeService self = SpringUtils.getAopProxy(this);
         List<String> list = new ArrayList<>();
-        for (Long id : StringUtils.splitTo(ids, Convert::toLong)) {
-            String name = fullPathName(id, self::queryById);
+        for (String key : StringUtils.splitList(keys, StringUtils.SEPARATOR)) {
+            if (StringUtils.isBlank(key)) {
+                continue;
+            }
+            String name = fullPathName(self.queryByConfigKey(key.trim()), self::queryById);
             if (StringUtils.isNotBlank(name)) {
                 list.add(name);
             }
@@ -301,7 +331,7 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
      */
     @Override
     public List<Long> selectConfigTreeIdsWithDescendants(Long id) {
-        // 走代理调用，否则类内自调用绕开 @Cacheable（同 selectConfigTreeNameByIds）
+        // 走代理调用，否则类内自调用绕开 @Cacheable（同 selectConfigTreeNameByKeys）
         ISysConfigTreeService self = SpringUtils.getAopProxy(this);
         if (ObjectUtil.isNull(self.queryById(id))) {
             return CollUtil.newArrayList();
@@ -322,7 +352,7 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
      * 取节点的「顶级 → 本级」全路径名
      *
      * <p>沿 parentId 一路爬到顶层（parentId = 0）再拼回来 —— 不走 ancestors 列：VO 里没有这个字段，
-     * 而且两个调用方其实都拿得到节点（树接口手上是整棵树的节点、翻译接口按 ID 走带缓存的 queryById）。
+     * 而且两个调用方其实都拿得到节点（树接口手上是整棵树的节点、翻译接口按 key / ID 走带缓存的查询）。
      * 中间某级取不到（父节点已被删）就止于那一级，不抛异常。</p>
      *
      * @param id     节点ID
@@ -330,7 +360,17 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
      * @return 全路径名；节点本身取不到时返回 null
      */
     private String fullPathName(Long id, Function<Long, SysConfigTreeVo> loader) {
-        SysConfigTreeVo node = loader.apply(id);
+        return fullPathName(loader.apply(id), loader);
+    }
+
+    /**
+     * 取节点的「顶级 → 本级」全路径名（节点已持有，沿 parentId 逐级上溯）
+     *
+     * @param node   当前节点，可为 null
+     * @param loader 按 ID 取父节点，取不到返回 null
+     * @return 全路径名；节点为 null 时返回 null
+     */
+    private String fullPathName(SysConfigTreeVo node, Function<Long, SysConfigTreeVo> loader) {
         if (ObjectUtil.isNull(node)) {
             return null;
         }
@@ -407,7 +447,7 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
     }
 
     /**
-     * 校验同一配置域、同一父节点下配置名称唯一
+     * 校验同级下配置名称唯一
      *
      * @param node 待保存的节点
      */
@@ -419,6 +459,28 @@ public class SysConfigTreeServiceImpl implements ISysConfigTreeService, ConfigTr
             .ne(ObjectUtil.isNotNull(node.getId()), SysConfigTree::getId, node.getId()));
         if (exist) {
             throw new ServiceException("同级下已存在名称为「{}」的配置", node.getName());
+        }
+    }
+
+    /**
+     * 校验配置键全局唯一（可为空；空值不参与唯一约束）
+     *
+     * <p>数据库上还有唯一索引兜底，这里提前校验是为了给出可读的错误信息；空白键统一按 null 落库，
+     * 避免空串在唯一索引里互相冲突。</p>
+     *
+     * @param node 待保存的节点
+     */
+    private void checkConfigKeyUnique(SysConfigTree node) {
+        if (StringUtils.isBlank(node.getConfigKey())) {
+            node.setConfigKey(null);
+            return;
+        }
+        node.setConfigKey(node.getConfigKey().trim());
+        boolean exist = baseMapper.exists(Wrappers.lambdaQuery(SysConfigTree.class)
+            .eq(SysConfigTree::getConfigKey, node.getConfigKey())
+            .ne(ObjectUtil.isNotNull(node.getId()), SysConfigTree::getId, node.getId()));
+        if (exist) {
+            throw new ServiceException("配置键「{}」已存在，请换一个", node.getConfigKey());
         }
     }
 

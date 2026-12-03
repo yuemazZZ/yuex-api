@@ -50,6 +50,11 @@ public class SysConfigTree extends BaseEntity {
     private String configType;
 
     /**
+     * 配置键（可为空；全局唯一，业务按配置键引用本节点，空值不参与唯一约束）
+     */
+    private String configKey;
+
+    /**
      * 配置值
      */
     private String configValue;

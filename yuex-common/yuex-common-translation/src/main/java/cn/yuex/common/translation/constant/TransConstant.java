@@ -35,6 +35,6 @@ public interface TransConstant {
     /**
      * 多级配置id转配置名称
      */
-    String CONFIG_TREE_ID_TO_NAME = "config_tree_id_to_name";
+    String CONFIG_TREE_KEY_TO_NAME = "config_tree_key_to_name";
 
 }

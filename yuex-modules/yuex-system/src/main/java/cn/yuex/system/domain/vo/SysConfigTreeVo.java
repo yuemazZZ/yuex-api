@@ -53,6 +53,12 @@ public class SysConfigTreeVo implements Serializable {
     private String configType;
 
     /**
+     * 配置键（可为空；全局唯一，业务按配置键引用本节点）
+     */
+    @ExcelProperty(value = "配置键")
+    private String configKey;
+
+    /**
      * 配置值
      */
     @ExcelProperty(value = "配置值")

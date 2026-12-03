@@ -7,6 +7,7 @@ import cn.yuex.system.domain.SysConfigTree;
 import io.github.linpeilie.annotations.AutoMapper;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -48,6 +49,12 @@ public class SysConfigTreeBo extends BaseEntity {
      */
     @NotBlank(message = "配置类型（配置域，同一 config_type 构成一棵树）不能为空", groups = { AddGroup.class, EditGroup.class })
     private String configType;
+
+    /**
+     * 配置键（可为空；全局唯一，业务按配置键引用本节点）
+     */
+    @Size(min = 0, max = 100, message = "配置键长度不能超过{max}个字符")
+    private String configKey;
 
     /**
      * 配置值

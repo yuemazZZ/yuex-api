@@ -356,7 +356,7 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | `sys_dict_data` | `SysDictData` | 字典数据表 |
 | `sys_dict_type` | `SysDictType` | 字典类型表 |
 | `sys_config` | `SysConfig` | 系统参数表（扁平的 `config_key` → `config_value`，走 `CacheNames.CONFIG` 缓存 + `getConfigKey`） |
-| `sys_config_tree` | `SysConfigTree` | 多级配置表（配置树：`parent_id` 自关联 + `ancestors` 祖级列表；`config_type` 为配置域，同一张表按 `config_type` 存多套互不相干的树，查询必须带 `config_type` 条件；与 `sys_config` 无任何关系，不复用其缓存；`queryById` 带缓存 `CacheNames.SYS_CONFIG_TREE`，增/改/删一律清空该缓存组，页面另有「刷新缓存」按钮；**业务按配置域取树一律走公共接口** `GET /system/configTree/tree?configType=xxx`（`@SaCheckLogin`，只要登录，不占 `system:configTree:list` —— 同字典的 `/system/dict/data/type/{dictType}`；传 configType 返回该配置域整棵树、传 id 返回子树、都不传返回所有域的树，节点键为 id/label/parentId/weight/children，**`config_value` 非空时另带 `configValue`**（如奖励原因节点上的配置值 `10-200`；用 hutool `Tree#putExtra` 写，故是节点顶层键而不是嵌套的 `extra`），其中 **label 不是节点本名，而是「顶级 → 本级」的全路径名**（`企业/日常排查`，同 `CONFIG_TREE_ID_TO_NAME` 翻译；同一层级下重名的节点在不同分支里很常见，本名区分不开，下拉与列表都要全路径），前端封装在 `api/system/configTree` 的 `configTreeByType(configType)`，**不要各业务模块再单开一个取树接口**（隐患来源曾这么干过）；**业务按节点筛选要展开下级时**（选中父节点连它的下级一起命中）同样不要自己查这张表或注入其 Mapper，走通用能力接口 `ConfigTreeService#selectConfigTreeIdsWithDescendants`（`ancestors` 判祖孙、含自身，节点不存在回空列表）） |
+| `sys_config_tree` | `SysConfigTree` | 多级配置表（配置树：`parent_id` 自关联 + `ancestors` 祖级列表；`config_type` 为配置域，同一张表按 `config_type` 存多套互不相干的树，查询必须带 `config_type` 条件；`config_key` 为配置键（可为空、全局唯一，业务按 key 引用节点，翻译走 `CONFIG_TREE_KEY_TO_NAME`）；与 `sys_config` 无任何关系，不复用其缓存；`queryById` / `queryByConfigKey` 带缓存 `CacheNames.SYS_CONFIG_TREE`，增/改/删一律清空该缓存组，页面另有「刷新缓存」按钮；**业务按配置域取树一律走公共接口** `GET /system/configTree/tree?configType=xxx`（`@SaCheckLogin`，只要登录，不占 `system:configTree:list` —— 同字典的 `/system/dict/data/type/{dictType}`；传 configType 返回该配置域整棵树、传 id 返回子树、都不传返回所有域的树，节点键为 id/label/parentId/weight/children，**`config_key` 非空时另带 `configKey`**、**`config_value` 非空时另带 `configValue`**（如奖励原因节点上的配置值 `10-200`；用 hutool `Tree#putExtra` 写，故是节点顶层键而不是嵌套的 `extra`），其中 **label 不是节点本名，而是「顶级 → 本级」的全路径名**（`企业/日常排查`，同 `CONFIG_TREE_KEY_TO_NAME` 翻译；同一层级下重名的节点在不同分支里很常见，本名区分不开，下拉与列表都要全路径），前端封装在 `api/system/configTree` 的 `configTreeByType(configType)`，**不要各业务模块再单开一个取树接口**（隐患来源曾这么干过）；**业务按节点筛选要展开下级时**（选中父节点连它的下级一起命中）同样不要自己查这张表或注入其 Mapper，走通用能力接口 `ConfigTreeService#selectConfigTreeIdsWithDescendants`（`ancestors` 判祖孙、含自身，节点不存在回空列表）） |
 | `sys_oper_log` | `SysOperLog` | 操作日志表 |
 | `sys_logininfor` | `SysLogininfor` | 登录日志表 |
 | `sys_notice` | `SysNotice` | 通知公告表 |
@@ -569,7 +569,7 @@ public class OperLogVO {
 | `DEPT_ID_TO_NAME` | 部门 ID → 部门名称 |
 | `DICT_TYPE_TO_LABEL` | 字典值 → 字典标签 |
 | `OSS_ID_TO_URL` | OSS ID → 文件 URL |
-| `CONFIG_TREE_ID_TO_NAME` | 多级配置 ID → **配置全路径名**（`sys_config_tree`，见 `ConfigTreeService`；沿 `parent_id` 爬到顶层再拼回，顶级 → 本级用 `/` 分隔，如 `企业/日常排查` —— 与 `/system/configTree/tree` 的 label 同一口径，不同分支下的同名节点因此能区分；按 ID 走 `CacheNames.SYS_CONFIG_TREE` 缓存，每级一次缓存读，增/改/删一律清空该缓存组） |
+| `CONFIG_TREE_KEY_TO_NAME` | 多级配置**配置键 → 配置全路径名**（`sys_config_tree.config_key`，见 `ConfigTreeService`；沿 `parent_id` 爬到顶层再拼回，顶级 → 本级用 `/` 分隔，如 `企业/日常排查` —— 与 `/system/configTree/tree` 的 label 同一口径，不同分支下的同名节点因此能区分；按 key 走 `CacheNames.SYS_CONFIG_TREE` 缓存，每级一次缓存读，增/改/删一律清空该缓存组） |
 
 **扩展**: 实现 `TranslationInterface` 并加 `@TranslationType("YOUR_TYPE")` 即可注册新的翻译类型。
 
@@ -830,7 +830,7 @@ CacheConstants.LOGIN_TOKEN_KEY  // 登录 token 缓存前缀
 CacheNames.USER                // 用户信息缓存
 CacheNames.DICT                // 字典数据缓存
 CacheNames.CONFIG              // 系统参数缓存
-CacheNames.SYS_CONFIG_TREE     // 多级配置节点缓存（#30d，按 ID 存单个节点，供 ID→名称翻译用；页面「刷新缓存」清空）
+CacheNames.SYS_CONFIG_TREE     // 多级配置节点缓存（#30d，按 ID / 配置键存单个节点，供 key→名称翻译用，键缓存带 key: 前缀；页面「刷新缓存」清空）
 ```
 
 ### `SystemConstants` — 系统常量（角色 roleKey / 配置键）

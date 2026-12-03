@@ -20,6 +20,7 @@
 --   4) 多级配置（sys_config_tree）：菜单保留不删；清空配置数据与配置域字典（本模板不启用配置域）。
 --   5) 业务类型字典清空数据：业务类型枚举（BizBusinessType / FlowBusinessType）清空枚举值、保留字段骨架，
 --      字典类型保留、仅清空字典数据，接入业务时再补枚举值与字典数据（ExtFieldType 属流程通用能力，枚举值与字典都保留）。
+--   6) 多级配置增加配置键 config_key（可为空、全局唯一），业务改按配置键引用配置节点（翻译 key→名称）。
 -- 执行顺序：script/sql/ 下按字典序执行；本脚本为一次性增量，重复执行会因主键冲突报错。
 -- =============================================================================
 
@@ -48,3 +49,8 @@ delete from sys_dict_type where dict_type = 'sys_config_tree_type';
 
 -- 5) 清空业务类型字典数据（字典类型与枚举字段骨架保留，接入业务时再补数据）
 delete from sys_dict_data where dict_type in ('biz_business_type', 'biz_flow_business_type');
+
+-- 6) 多级配置增加配置键（可为空、全局唯一），业务按配置键引用配置节点（翻译 key→名称）
+alter table sys_config_tree
+    add column config_key varchar(100) default null comment '配置键（可为空；全局唯一，业务按配置键引用本节点）' after config_type,
+    add unique index uk_config_key (config_key);

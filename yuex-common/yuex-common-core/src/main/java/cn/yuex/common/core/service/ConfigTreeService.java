@@ -10,12 +10,15 @@ import java.util.List;
 public interface ConfigTreeService {
 
     /**
-     * 通过配置ID查询配置名称
+     * 通过配置键查询配置名称（「顶级 → 本级」全路径名）
      *
-     * @param ids 配置ID串逗号分隔
-     * @return 配置名称串逗号分隔
+     * <p>业务表存配置键（{@code sys_config_tree.config_key}）而非节点 ID，
+     * {@code @Translation(type = TransConstant.CONFIG_TREE_KEY_TO_NAME)} 走这里把键翻译成全路径名。</p>
+     *
+     * @param keys 配置键串逗号分隔
+     * @return 配置名称串逗号分隔（查不到的键跳过）
      */
-    String selectConfigTreeNameByIds(String ids);
+    String selectConfigTreeNameByKeys(String keys);
 
     /**
      * 通过配置ID查询该节点连同它全部下级的ID

@@ -26,6 +26,17 @@ public interface ISysConfigTreeService {
     SysConfigTreeVo queryById(Long id);
 
     /**
+     * 按配置键查询多级配置
+     *
+     * <p>配置键（{@code sys_config_tree.config_key}）可为空且全局唯一，
+     * 供业务按 key 引用配置节点（如 {@code @Translation} 的 key→名称翻译按行调用它）。</p>
+     *
+     * @param configKey 配置键
+     * @return 多级配置；不存在返回 null
+     */
+    SysConfigTreeVo queryByConfigKey(String configKey);
+
+    /**
      * 分页查询多级配置列表
      *
      * @param bo        查询条件
