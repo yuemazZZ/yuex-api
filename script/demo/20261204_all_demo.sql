@@ -1,23 +1,19 @@
 -- ----------------------------
--- 演示数据：流程审批普通角色 + 请假审批测试流程（2026-12-04）
+-- YueX 演示数据（合并版，2026-12-04）
 --
--- 用途：在开发/演示库中创建一套可直接登录体验的审批数据：
---   1) 角色「普通用户」：仅授予「流程管理 → 我的待办/我的已办/我的发起」+「消息通知」，不给任何 flow:* 按钮权限；
---   2) 测试账号 flowtest / flowtest2 / flowtest3，密码均为 Flow@123456（同 admin 的 BCrypt 加密方式）；
---   3) 流程定义「请假审批」（flow_key=leave）：发起 → 直属主管审批 → 人事审批 → 结束；
---   4) 流程定义「请假审批（会签/或签演示）」（flow_key=leave_sign）：
---      发起 → 部门会签（3 人全部通过）→ 人事或签（任一人通过）→ 结束；
---   5) 五条演示实例：
---      - 管理员请假（进行中，待办在 flowtest 名下）；
---      - 流程测试员请假（已驳回，可在「我的发起」里点「重新提交」）；
---      - 会签进行中（1/3 已通过，待 flowtest2/flowtest3 继续会签）；
---      - 或签进行中（会签已全部通过，3 人都有「人事或签」待办）；
---      - 或签已完成（flowtest 通过，flowtest2/flowtest3 置为已跳过）。
---
--- ⚠️ 仅演示数据，勿在生产库执行；重复执行会覆盖同 ID 的演示数据并重建全部演示实例。
--- 执行方式：mysql -uroot -p yuex-vue < script/demo/20261204_flow_approver_demo.sql
--- 执行后若前端字典缓存未刷新，在「系统管理 → 字典管理」点刷新缓存，或删除 Redis key `sys_dict`。
+-- ⚠️ 仅用于本地/开发/演示库，勿在生产执行。
+-- 内容：
+--   第一部分：流程审批演示（普通用户角色 + 3 个测试账号 + 2 条请假流程定义 + 5 条演示实例）
+--   第二部分：AI 智能客服知识库演示（5 篇系统使用说明，每篇 1 个切片）
+-- 执行：mysql -uroot -p yuex-vue < script/demo/20261204_all_demo.sql
+-- 说明：脚本可重复执行（按固定 ID 先删后插，只覆盖自身演示数据）；
+--       流程部分执行后若前端字典缓存未刷新，清 Redis key `sys_dict` 或到「字典管理」点刷新缓存；
+--       AI 部分导入后如需按最新切片规则重算，调用 POST /ai/knowledge/rebuildChunks。
 -- ----------------------------
+
+-- ============================================================
+-- 第一部分：流程审批演示数据
+-- ============================================================
 
 -- 1. 演示角色（data_scope=5 仅本人数据权限；无 flow:* 权限点，靠菜单授权）
 INSERT INTO sys_role (role_id, role_name, role_key, role_sort, data_scope, menu_check_strictly, dept_check_strictly, status, del_flag, create_dept, create_by, create_time, remark)
@@ -252,3 +248,68 @@ VALUES
 --        (SELECT COUNT(*) FROM biz_flow_definition WHERE flow_key IN ('leave','leave_sign')) def_cnt,
 --        (SELECT COUNT(*) FROM biz_flow_node WHERE definition_id IN (2100000000000000111,2100000000000000211)) node_cnt,
 --        (SELECT COUNT(*) FROM biz_flow_instance WHERE instance_id IN (2100000000000000131,2100000000000000132,2100000000000000231,2100000000000000232,2100000000000000233)) inst_cnt;
+
+-- ============================================================
+-- 第二部分：AI 智能客服知识库演示数据
+-- ============================================================
+
+delete from biz_ai_knowledge_chunk where knowledge_id in (
+  900000000000000001, 900000000000000002, 900000000000000003,
+  900000000000000004, 900000000000000005
+);
+delete from biz_ai_knowledge where knowledge_id in (
+  900000000000000001, 900000000000000002, 900000000000000003,
+  900000000000000004, 900000000000000005
+);
+
+-- ----------------------------
+-- 知识文档（正文均在 400 字以内，导入后每篇正好一个切片）
+-- ----------------------------
+insert into biz_ai_knowledge (knowledge_id, title, category, content, keywords, chunk_count, status, remark, create_dept, create_by, create_time, update_by, update_time) values
+(900000000000000001, '登录与找回密码', '登录认证',
+ '管理端在登录页输入账号、密码和验证码登录。初始密码由参数 sys.user.initPassword 决定（默认 123456）；参数 sys.user.forceChangeInitPwd 开启时，首次登录必须先修改初始密码。忘记密码请联系管理员在「用户管理」中重置。散户账号只能访问用户端页面，不能登录管理端。',
+ '登录,密码,初始密码,忘记密码,重置密码,验证码,散户', 1, '0', '演示数据',
+ 100, 1, now(), 1, now()),
+
+(900000000000000002, '站内信与消息通知', '消息通知',
+ '站内信会写入消息中心，同时通过 SSE 实时推送，页面右上角消息图标显示未读数量。消息类型分为业务消息与流程消息，点击消息可跳转到对应的业务页面。实时推送连接由前端自动建立，连接断开后重连即可，历史消息仍保留在消息中心。',
+ '站内信,消息,通知,未读,消息中心,SSE,提醒', 1, '0', '演示数据',
+ 100, 1, now(), 1, now()),
+
+(900000000000000003, '首页常用功能（快捷入口）', '常用功能',
+ '首页的常用功能可以自行选择：点击「编辑常用功能」，勾选需要的条目并拖动排序，保存后只影响自己的首页；点「恢复默认」可以回到管理员配置的默认集合。可选的条目目录由管理员在系统管理里维护，没有权限的条目不会显示。',
+ '常用功能,快捷入口,首页,排序,恢复默认,编辑', 1, '0', '演示数据',
+ 100, 1, now(), 1, now()),
+
+(900000000000000004, '审批流程怎么发起和处理', '审批流程',
+ '业务单据发起审批后，审批人在「我的待办」中处理，可以同意、驳回、转办；会签节点需要全部审批人通过，或签节点任意一人通过即可。驳回时可以选择退回发起人或退回指定节点。撤销由发起人在「我的发起」中操作，只有进行中的流程可以撤销，已结束的流程不能再撤销。',
+ '审批,流程,待办,发起,同意,驳回,转办,会签,或签,撤销', 1, '0', '演示数据',
+ 100, 1, now(), 1, now()),
+
+(900000000000000005, '账号权限与角色菜单', '权限管理',
+ '用户、角色、菜单权限都在「系统管理」中维护。给角色分配菜单后，该角色下的用户才能看到对应页面和按钮。接口权限点形如 system:user:list，未被授权的调用会返回 403。调整权限后，用户需要重新登录才会生效。',
+ '账号,权限,角色,菜单,按钮,403,重新登录', 1, '0', '演示数据',
+ 100, 1, now(), 1, now());
+
+-- ----------------------------
+-- 切片（一篇文章一个切片；正文与知识文档保持一致）
+-- ----------------------------
+insert into biz_ai_knowledge_chunk (chunk_id, knowledge_id, chunk_index, title, keywords, content, char_count, create_dept, create_by, create_time, update_by, update_time)
+select 900000000000000101, knowledge_id, 0, title, keywords, content, char_length(content), 100, 1, now(), 1, now()
+from biz_ai_knowledge where knowledge_id = 900000000000000001;
+
+insert into biz_ai_knowledge_chunk (chunk_id, knowledge_id, chunk_index, title, keywords, content, char_count, create_dept, create_by, create_time, update_by, update_time)
+select 900000000000000102, knowledge_id, 0, title, keywords, content, char_length(content), 100, 1, now(), 1, now()
+from biz_ai_knowledge where knowledge_id = 900000000000000002;
+
+insert into biz_ai_knowledge_chunk (chunk_id, knowledge_id, chunk_index, title, keywords, content, char_count, create_dept, create_by, create_time, update_by, update_time)
+select 900000000000000103, knowledge_id, 0, title, keywords, content, char_length(content), 100, 1, now(), 1, now()
+from biz_ai_knowledge where knowledge_id = 900000000000000003;
+
+insert into biz_ai_knowledge_chunk (chunk_id, knowledge_id, chunk_index, title, keywords, content, char_count, create_dept, create_by, create_time, update_by, update_time)
+select 900000000000000104, knowledge_id, 0, title, keywords, content, char_length(content), 100, 1, now(), 1, now()
+from biz_ai_knowledge where knowledge_id = 900000000000000004;
+
+insert into biz_ai_knowledge_chunk (chunk_id, knowledge_id, chunk_index, title, keywords, content, char_count, create_dept, create_by, create_time, update_by, update_time)
+select 900000000000000105, knowledge_id, 0, title, keywords, content, char_length(content), 100, 1, now(), 1, now()
+from biz_ai_knowledge where knowledge_id = 900000000000000005;

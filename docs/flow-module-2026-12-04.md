@@ -129,7 +129,7 @@
 
 ## 5. 演示数据（2026-12-04 已写入开发库）
 
-脚本：[`script/demo/20261204_flow_approver_demo.sql`](../script/demo/20261204_flow_approver_demo.sql)（演示数据独立目录，仅开发/演示环境执行，不随主库 SQL 一起安装）。
+脚本：[`script/demo/20261204_all_demo.sql`](../script/demo/20261204_all_demo.sql) 的**第一部分**（演示数据独立目录，仅开发/演示环境执行，不随主库 SQL 一起安装；该文件同时包含 AI 知识库演示数据）。
 
 | 项 | 内容 |
 |---|---|

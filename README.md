@@ -130,11 +130,11 @@ YueX-api/
 mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `yuex-vue` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;'
 
 # 2. 导入全量安装脚本（main 分支单文件全量，空库首次安装用）
-#    ry_vue_5.X.sql = 应用库基线 V4（V3 + 20261203 增量折叠：34 张表结构；
-#                     折叠内容：清理死按钮/「字典数据」隐藏路由、内置「管理员/散户」角色、
-#                     业务类型字典数据清空、多级配置增加 config_key 列；
+#    ry_vue_5.X.sql = 应用库基线 V5（39 张表结构，已折叠 V2 之后的全部增量：
+#                     清理死按钮/「字典数据」隐藏路由、内置「管理员/散户」角色、
+#                     多级配置 config_key、AI 智能客服 5 张表 + ai.enabled 开关 + AI 助手菜单权限；
 #                     种子数据只保留最基础系统数据 —— 根部门 100、admin 用户、
-#                     超级管理员/管理员/散户角色、通用菜单/字典/参数/OSS/客户端/常用功能配置，
+#                     超级管理员/管理员/散户角色、通用菜单/字典/参数/OSS/客户端/常用功能配置、AI 初始配置，
 #                     不含业务数据与演示数据）
 #    ry_job.sql     = SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库；
 #                     仅导出 4 张配置表的数据，运行态/日志表只出结构）
@@ -143,11 +143,11 @@ mysql -u root -p yuex-vue < script/sql/ry_job.sql
 
 # 3. 主库增量脚本（按文件名字典序执行）
 #    - 20261204_flow_audit_fix.sql：流程模块字段加宽 + 排序索引（存量库/空库都需执行）
-#    - 20261204_ai_module.sql：AI 智能客服 5 张业务表 + 总开关 ai.enabled + 菜单权限（默认关闭，可重复执行）
+#    AI 模块已折叠进 V5 全量脚本，不再有单独的增量脚本；已装 V4 的存量库需按 V5 中的
+#    biz_ai_* 建表段、sys_config 的 ai.enabled、sys_menu 的 AI 菜单段补齐（或重建库）。
 #    后续新增变更仍按「YYYYMMDD_动作_对象.sql」追加
-#    演示数据不在这里，按需另行执行 script/demo/ 下的脚本（勿在生产执行）
+#    演示数据统一在 script/demo/20261204_all_demo.sql（勿在生产执行）
 mysql -u root -p yuex-vue < script/sql/20261204_flow_audit_fix.sql
-mysql -u root -p yuex-vue < script/sql/20261204_ai_module.sql
 
 # 4. 修改 yuex-admin/src/main/resources/application-dev.yml 中的数据库和 Redis 连接
 
@@ -365,7 +365,7 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | 换厂商不改代码 | DeepSeek / 通义千问兼容模式 / 硅基流动 / Ollama / OpenAI 均走 `POST {base_url}/v1/chat/completions`，只改「AI 配置」 |
 | 双端接口 | 管理端 `/ai/**`；用户端 `/client/ai/**`（`@SaCheckLogin`，散户与企业用户都可用） |
 
-**启用步骤**：执行 `script/sql/20261204_ai_module.sql`（建 5 张表 + 一条默认配置）→ 进「AI 配置」填 `api_key`（按需改模型/提示词/召回参数）→ 参数设置里把 `ai.enabled` 改成 `true` →（可选）录入知识库或执行 `script/demo/20261204_ai_knowledge_demo.sql`。
+**启用步骤**：全量安装脚本 **V5** 已包含 5 张 `biz_ai_*` 表、一条默认配置和 AI 菜单（存量库升级见「快速开始」第 3 步）→ 进「AI 配置」填 `api_key`（按需改模型/提示词/召回参数）→ 参数设置里把 `ai.enabled` 改成 `true` →（可选）录入知识库或执行 `script/demo/20261204_all_demo.sql`。
 
 **配置**：模型参数全部在 `biz_ai_config`（`config_name`/`scene`/`base_url`/`api_key`/`model`/`system_prompt`/`temperature`/`max_tokens`/`history_rounds`/`request_timeout`/`rag_enabled`/`rag_top_k`/`rag_min_score`/`is_default`/`status`），按场景各配一套，请求 `scene` 未命中时回落到 `is_default=Y` 的配置；`sys_config` 只保留总开关 `ai.enabled`。改完即时生效，无需重启。
 
@@ -465,7 +465,7 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | `biz_ai_knowledge` | `AiKnowledge` | 知识库文档表（管理员录入原文，保存时自动切片并回写 `chunk_count`；停用后不参与召回） |
 | `biz_ai_knowledge_chunk` | `AiKnowledgeChunk` | 知识库切片表（**无逻辑删除**：保存时按 `knowledge_id` 物理删除重建，避免堆积；冗余 `title`/`keywords` 供召回打分免联表） |
 
-> 建表、初始配置与总开关见 `script/sql/20261204_ai_module.sql`（旧版写在 `sys_config` 的 `ai.*` 参数会被自动迁移到默认配置行）；演示知识库见 `script/demo/20261204_ai_knowledge_demo.sql`（勿在生产执行）。详细设计见 `docs/ai-module-2026-12-04.md`。
+> 建表、初始配置与总开关已折叠进全量安装脚本 `ry_vue_5.X.sql`（基线 **V5**）；演示知识库在 `script/demo/20261204_all_demo.sql`（勿在生产执行）。详细设计见 `docs/ai-module-2026-12-04.md`。
 
 ---
 
@@ -1612,16 +1612,15 @@ java -jar target/yuex-admin.jar
 
 | 脚本 | 内容 |
 |------|------|
-| `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V4** = V3 + `20261203` 增量折叠，34 张表：结构 + 最基础系统种子数据；不含业务数据与演示数据） |
+| `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V5**，39 张表：结构 + 最基础系统种子数据 + AI 初始配置；不含业务数据与演示数据） |
 | `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_job` / `sj_system_user` 4 张配置表带数据） |
-| `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V4 后也要执行 |
-| `20261204_ai_module.sql` | **增量脚本**：AI 智能客服 5 张业务表（配置/会话/消息/知识文档/知识切片）+ `sys_config` 总开关 `ai.enabled` + 「AI 助手」菜单与 `ai:config:*` / `ai:knowledge:*` 权限点（并授予「管理员」角色）；建表用 `IF NOT EXISTS`、种子/菜单/开关按条件判重，**可重复执行**；若存量库曾把 `ai.*` 参数写在 `sys_config`，会自动迁移到默认配置行并删除旧参数。默认关闭且密钥为空，配好密钥后再开启 |
+| `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V5 后也要执行 |
 
-> **演示数据独立存放，不属于主库安装/增量脚本**：`script/demo/20261204_flow_approver_demo.sql`，仅在开发/演示库按需执行（**勿在生产执行**）。内容为普通用户角色（`normal_user`）+ 三个测试账号 `flowtest/flowtest2/flowtest3`（密码均 `Flow@123456`）+「请假审批」与「请假审批（会签/或签演示）」两个流程定义 + 5 条演示实例（待办/已驳回/会签中/或签中/或签完成）+ 演示任务拓展（json/image/file/text 四种）。执行后若字典缓存未刷新，清 Redis key `sys_dict` 或在「字典管理」点刷新缓存；演示图片/文本附件在 `plus-ui/public/demo/`。
->
-> AI 演示知识库同样独立存放：`script/demo/20261204_ai_knowledge_demo.sql`（5 篇系统使用说明，正文不足 400 字各一片；可重复执行，**勿在生产执行**）。导入后如需按最新切片规则重算，调 `POST /ai/knowledge/rebuildChunks`。
+> **演示数据独立存放，不属于主库安装/增量脚本**：统一在 `script/demo/20261204_all_demo.sql`，仅在开发/演示库按需执行（**勿在生产执行**），可重复执行。内容分两部分：
+> ① 流程审批演示：普通用户角色（`normal_user`）+ 三个测试账号 `flowtest/flowtest2/flowtest3`（密码均 `Flow@123456`）+「请假审批」与「请假审批（会签/或签演示）」两个流程定义 + 5 条演示实例（待办/已驳回/会签中/或签中/或签完成）+ 演示任务拓展（json/image/file/text 四种）；执行后若字典缓存未刷新，清 Redis key `sys_dict` 或在「字典管理」点刷新缓存；演示图片/文本附件在 `plus-ui/public/demo/`。
+> ② AI 知识库演示：5 篇系统使用说明（正文不足 400 字各 1 个切片）；导入后如需按最新切片规则重算，调 `POST /ai/knowledge/rebuildChunks`。
 
-> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V4** —— 在 V3（已折叠 `20261021` 流程条目判定表、`20261026` 流程节点 `pick_assignee`、`20261117` `app.version` 参数、`20261127` 初始密码强制修改开关）基础上，又折叠了 `20261203_clean_dead_menu_and_add_default_roles` 增量：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色（管理员持全部菜单，散户注册自动授予）、清空业务类型字典数据、多级配置增加全局唯一且可为空的 `config_key` 列。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**V4 之后新增的变更（如本仓库的 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本**。
+> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V5** —— 在 V4（V3 + `20261203`：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色、清空业务类型字典数据、多级配置增加全局唯一 `config_key`）基础上，又折叠了 `20261204_ai_module` 增量：AI 智能客服 5 张 `biz_ai_*` 表 + `sys_config` 总开关 `ai.enabled` + 「AI 助手」菜单与 `ai:config:*` / `ai:knowledge:*` 权限点（并授予「管理员」角色）+ 一条密钥为空的默认 AI 配置。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**V5 之后新增的变更（如 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本**。
 
 > 仓库中**不存在** Oracle / PostgreSQL / SQL Server 的建表脚本（CLAUDE.md 规则 6 明确「仅保留 MySQL 方言」）。
 
