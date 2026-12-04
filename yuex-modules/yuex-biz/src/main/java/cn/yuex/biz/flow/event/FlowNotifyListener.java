@@ -255,12 +255,13 @@ public class FlowNotifyListener {
         if (producer != null) {
             try {
                 producer.send(message);
+                return;
             } catch (Exception e) {
-                log.error("流程通知发送失败：receiveUserId={}, title={}", message.getReceiveUserId(), message.getTitle(), e);
+                // Broker 不可达 / 发送确认失败：不丢通知，继续走下面的落库降级
+                log.error("流程通知发送失败，降级落库：receiveUserId={}, title={}", message.getReceiveUserId(), message.getTitle(), e);
             }
-            return;
         }
-        // MQ 关闭：直接落库 + SSE 推送（与 BizMessageConsumer 的处理口径一致，但同步执行）
+        // MQ 关闭或发送失败：直接落库 + SSE 推送（与 BizMessageConsumer 的处理口径一致，但同步执行）
         try {
             ISysMessageService messageService = messageServiceProvider.getIfAvailable();
             if (messageService == null) {
@@ -276,7 +277,7 @@ public class FlowNotifyListener {
                 sseMessage.setUserIds(List.of(receiveUserId));
                 SseMessageUtils.publishMessage(sseMessage);
             }
-            log.info("MQ 未启用，流程通知已降级落库：receiveUserId={}, title={}",
+            log.info("流程通知已降级落库（MQ 关闭或发送失败）：receiveUserId={}, title={}",
                 receiveUserId, message.getTitle());
         } catch (Exception e) {
             log.error("流程通知降级落库失败：receiveUserId={}, title={}", message.getReceiveUserId(), message.getTitle(), e);

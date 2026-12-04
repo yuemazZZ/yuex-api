@@ -60,7 +60,7 @@
 | 重复发起撞唯一键返回 500 | 捕获 `DuplicateKeyException` 转业务提示 |
 | `reApprove` 只有 Service 没有接口 | 新增 `POST /flow/reApprove`（同样清洗 `initiatorId`） |
 | 跨模块查询直接写 `sys_user` 子查询 | 新增 `UserService.selectUserIdsByNickNameLike`，流程三个列表改走通用服务 |
-| 流程通知依赖 MQ，prod 关闭时静默失效（P1） | `FlowNotifyListener` 增加降级：MQ 不可用时直接 `ISysMessageService` 落库 + SSE；MQ 可用时维持原异步/重试/死信 |
+| 流程通知依赖 MQ，prod 关闭时静默失效（P1） | `FlowNotifyListener` 增加降级：MQ 不可用**或发送失败**时直接 `ISysMessageService` 落库 + SSE；MQ 可用时维持原异步/重试/死信 |
 | 角色选择框回显要求 `system:role:query` | 新增 `GET /system/role/optionselectIgnoreDataScope`（仅登录） |
 
 ### 2.4 数据库增量脚本
@@ -127,7 +127,27 @@
 
 ---
 
-## 5. 验收步骤
+## 5. 演示数据（2026-12-04 已写入开发库）
+
+脚本：[`script/sql/20261204_seed_flow_approver_demo.sql`](../script/sql/20261204_seed_flow_approver_demo.sql)（仅开发/演示环境执行）。
+
+| 项 | 内容 |
+|---|---|
+| 角色 | `普通用户`（`role_key=normal_user`，数据权限=仅本人） |
+| 菜单 | 流程管理（我的待办/我的已办/我的发起）+ 消息通知；**没有任何 `flow:*` 按钮权限** |
+| 测试账号 | `flowtest / Flow@123456`（`sys_user`，已授予上述角色） |
+| 流程定义 | `请假审批`（`flow_key=leave`）：开始 → 直属主管审批（角色）→ 人事审批（角色）→ 结束 |
+| 演示实例 A | 「管理员请假 3 天」进行中，直属主管待办在 `flowtest` 名下（用于测待办/同意/驳回/转办） |
+| 演示实例 B | 「流程测试员请假 1 天」已驳回，`flowtest` 为发起人（用于测我的已办、查看链路、重新提交） |
+| 字典 | `biz_flow_business_type` 增加 `leave → 请假审批`（列表业务类型可正常显示） |
+
+> 审批人配置里的角色/用户 ID 以**字符串**形式存储（如 `["2100000000000000101"]`），避免前端 `JSON.parse` 把 19 位雪花 ID 当 Number 解析时精度截断、导致节点详情只显示 ID 不显示名称；前端 `parseApproverConfigIds` 也会兼容历史 numeric 配置。
+
+已用该账号通过 API 走通：登录 → 待办 → 两次同意 → 流程通过 → 已办/链路展示；已驳回实例重新提交 → 状态回到进行中、生成新待办。验证后已重跑种子脚本，把两条实例恢复到上表的初始状态。
+
+> 通知说明：当前 dev 的 MQ 指向 `192.168.101.60`，若 broker 不可达，MQ 发送失败后新版监听器会降级落库 `sys_message`；未重启后端时仍是旧逻辑，通知可能只发到 MQ 而不落库。
+
+## 6. 验收步骤
 
 1. `mvn -pl yuex-modules/yuex-biz -am -DskipTests compile` 通过；
 2. `cd YueX-front/plus-ui && npm run build:prod` 通过；

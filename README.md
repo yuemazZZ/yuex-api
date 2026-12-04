@@ -228,7 +228,7 @@ MqUtils.send(AmqpMqConstants.AMQP_DEMO_EXCHANGE, AmqpMqConstants.AMQP_DEMO_ROUTI
 | `BizMessageConsumer` | 消费者，经 `ISysMessageService` 落库 `sys_message` 后推送 SSE，推送内容取 `content`；推送走 `SseMessageUtils.publishMessage()`（Redis 发布订阅），多实例部署时各实例各自投递本机连接 |
 | `BizMessageDlxConsumer` | 死信消费者，记录重试耗尽的消息通知，供人工补发 |
 | `BizMessageMqConfig` | 队列/交换机/延迟/死信声明，队列前缀 `amqp-biz-message-*` |
-| `FlowNotifyListener` | **流程站内信**：监听 `FlowTaskCreatedEvent`（有新待办）/ `FlowStatusEvent`（通过、驳回时回告发起人），在事务提交后交给 Spring 应用线程池发送；MQ 开启时走 `BizMessageProducer`，MQ 关闭时降级为直接 `ISysMessageService.insertByBo` 落库 + SSE（见下方「为什么发通知要再异步一跳」） |
+| `FlowNotifyListener` | **流程站内信**：监听 `FlowTaskCreatedEvent`（有新待办）/ `FlowStatusEvent`（通过、驳回时回告发起人），在事务提交后交给 Spring 应用线程池发送；MQ 开启时走 `BizMessageProducer`，MQ 关闭或发送失败时降级为直接 `ISysMessageService.insertByBo` 落库 + SSE（见下方「为什么发通知要再异步一跳」） |
 
 > **为什么发通知要再异步一跳**：引擎方法上的 `@Lock4j` order 是 `Ordered.HIGHEST_PRECEDENCE`，事务 advisor 是默认的 `LOWEST_PRECEDENCE`，order 越小越靠外 ⇒ **锁在外、事务在内**，`@TransactionalEventListener(AFTER_COMMIT)` 回调执行时锁**尚未释放**（`LockInterceptor` 的 release 在 `finally`）。若在回调里直接发 MQ，broker 不可达时的连接阻塞会全部落在锁内，同一 `instanceId` 的并发审批 3 秒后拿到 `LockFailureException` → 503。监听器因此只做一次入队（微秒级），真正的发送与阻塞交给 Spring 的应用线程池。
 >
@@ -254,7 +254,7 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 
 > ⚠️ `BizMessageProducer` / `BizMessageConsumer` / `BizMessageMqConfig` 均带 `@ConditionalOnProperty(mq.enabled=true)`，MQ 关闭时**整体不装配**，消息不会被发送。业务代码按需注入，勿声明为必需依赖。
 >
-> ⚠️ **流程站内信不再依赖 MQ**：`dev` 的 `mq.enabled=true`，`prod` 为 `false`。MQ 关闭时 `FlowNotifyListener` 会降级为**直接落库 `sys_message` + SSE 推送**，待办提醒与审批结果回告仍然生效（不再静默归零）；MQ 开启时仍走异步 + 重试 + 死信队列。
+> ⚠️ **流程站内信不再依赖 MQ**：`dev` 的 `mq.enabled=true`，`prod` 为 `false`。MQ 关闭**或发送失败**时 `FlowNotifyListener` 会降级为**直接落库 `sys_message` + SSE 推送**，待办提醒与审批结果回告仍然生效（不再静默归零）；MQ 正常时仍走异步 + 重试 + 死信队列。
 
 ---
 
@@ -1529,6 +1529,7 @@ java -jar target/yuex-admin.jar
 | `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V4** = V3 + `20261203` 增量折叠，34 张表：结构 + 最基础系统种子数据；不含业务数据与演示数据） |
 | `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_job` / `sj_system_user` 4 张配置表带数据） |
 | `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V4 后也要执行 |
+| `20261204_seed_flow_approver_demo.sql` | **演示数据（勿在生产执行）**：普通用户角色（`normal_user`）+ 测试账号 `flowtest / Flow@123456` + 「请假审批」流程定义 + 两条演示实例（一条待办、一条已驳回可重提） |
 
 > 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V4** —— 在 V3（已折叠 `20261021` 流程条目判定表、`20261026` 流程节点 `pick_assignee`、`20261117` `app.version` 参数、`20261127` 初始密码强制修改开关）基础上，又折叠了 `20261203_clean_dead_menu_and_add_default_roles` 增量：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色（管理员持全部菜单，散户注册自动授予）、清空业务类型字典数据、多级配置增加全局唯一且可为空的 `config_key` 列。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**V4 之后新增的变更（如本仓库的 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本**。
 
