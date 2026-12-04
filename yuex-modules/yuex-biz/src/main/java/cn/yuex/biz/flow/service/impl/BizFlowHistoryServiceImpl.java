@@ -7,6 +7,7 @@ import cn.yuex.biz.flow.domain.vo.BizFlowHistoryVo;
 import cn.yuex.biz.flow.mapper.BizFlowHistoryMapper;
 import cn.yuex.biz.flow.mapper.BizFlowInstanceMapper;
 import cn.yuex.biz.flow.service.IBizFlowHistoryService;
+import cn.yuex.common.core.service.UserService;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
@@ -35,6 +36,7 @@ public class BizFlowHistoryServiceImpl implements IBizFlowHistoryService {
 
     private final BizFlowHistoryMapper baseMapper;
     private final BizFlowInstanceMapper instanceMapper;
+    private final UserService userService;
 
     /**
      * 分页查询流程历史列表
@@ -78,7 +80,6 @@ public class BizFlowHistoryServiceImpl implements IBizFlowHistoryService {
     }
 
     private LambdaQueryWrapper<BizFlowHistory> buildQueryWrapper(BizFlowHistoryBo bo) {
-        Map<String, Object> params = bo.getParams();
         LambdaQueryWrapper<BizFlowHistory> lqw = Wrappers.lambdaQuery();
         lqw.orderByAsc(BizFlowHistory::getHistoryId);
         lqw.eq(bo.getInstanceId() != null, BizFlowHistory::getInstanceId, bo.getInstanceId());
@@ -86,10 +87,11 @@ public class BizFlowHistoryServiceImpl implements IBizFlowHistoryService {
         lqw.eq(bo.getNodeId() != null, BizFlowHistory::getNodeId, bo.getNodeId());
         lqw.like(StringUtils.isNotBlank(bo.getNodeName()), BizFlowHistory::getNodeName, bo.getNodeName());
         lqw.eq(bo.getOperatorId() != null, BizFlowHistory::getOperatorId, bo.getOperatorId());
-        // 操作人昵称模糊筛选
-        lqw.apply(StringUtils.isNotBlank(bo.getOperatorNickName()),
-            "operator_id IN (SELECT user_id FROM sys_user WHERE nick_name LIKE CONCAT('%', {0}, '%'))",
-            bo.getOperatorNickName());
+        // 操作人昵称模糊筛选：走通用 UserService，不在 biz 模块直接写 sys_user 子查询
+        if (StringUtils.isNotBlank(bo.getOperatorNickName())) {
+            List<Long> operatorIds = userService.selectUserIdsByNickNameLike(bo.getOperatorNickName());
+            lqw.in(BizFlowHistory::getOperatorId, operatorIds.isEmpty() ? List.of(-1L) : operatorIds);
+        }
         lqw.eq(StringUtils.isNotBlank(bo.getAction()), BizFlowHistory::getAction, bo.getAction());
         lqw.eq(bo.getFromNodeId() != null, BizFlowHistory::getFromNodeId, bo.getFromNodeId());
         lqw.eq(bo.getToNodeId() != null, BizFlowHistory::getToNodeId, bo.getToNodeId());

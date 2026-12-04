@@ -174,6 +174,21 @@ public class SysRoleController extends BaseController {
     }
 
     /**
+     * 获取角色选择框列表（忽略数据权限，仅需登录）
+     *
+     * <p>供其他模块（如流程定义配置审批角色）回显用：调用方只有本模块权限、没有
+     * {@code system:role:query} 时也能拿到已选角色名称，避免打开弹窗就 403。</p>
+     *
+     * @param roleIds 角色ID串
+     */
+    @SaCheckLogin
+    @GetMapping("/optionselectIgnoreDataScope")
+    public R<List<SysRoleVo>> optionselectIgnoreDataScope(@RequestParam(required = false) Long[] roleIds) {
+        return R.ok(DataPermissionHelper.ignore(
+            () -> roleService.selectRoleByIds(roleIds == null ? null : List.of(roleIds))));
+    }
+
+    /**
      * 查询已分配用户角色列表
      */
     @SaCheckPermission("system:role:list")

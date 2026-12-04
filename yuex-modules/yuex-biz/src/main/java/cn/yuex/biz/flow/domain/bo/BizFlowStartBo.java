@@ -1,6 +1,7 @@
 package cn.yuex.biz.flow.domain.bo;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.io.Serial;
@@ -22,21 +23,27 @@ public class BizFlowStartBo implements Serializable {
      * 流程标识（业务引用，如 leave/expense）
      */
     @NotBlank(message = "流程标识不能为空")
+    @Size(max = 100, message = "流程标识长度不能超过100")
     private String flowKey;
 
     /**
-     * 业务类型
+     * 业务类型（与业务主键共同构成流程实例唯一键，必填）
      */
+    @NotBlank(message = "业务类型不能为空")
+    @Size(max = 50, message = "业务类型长度不能超过50")
     private String businessType;
 
     /**
-     * 业务主键ID
+     * 业务主键ID（与业务类型共同构成流程实例唯一键，必填）
      */
+    @NotBlank(message = "业务ID不能为空")
+    @Size(max = 64, message = "业务ID长度不能超过64")
     private String businessId;
 
     /**
      * 流程标题
      */
+    @Size(max = 200, message = "流程标题长度不能超过200")
     private String title;
 
     /**

@@ -46,6 +46,20 @@
               and i.business_type = #{businessType}
             </if>
         ) t
+        <where>
+            <if test="title != null">
+                and t.title like concat('%', #{title}, '%')
+            </if>
+            <if test="status != null">
+                and t.status = #{status}
+            </if>
+            <if test="beginTime != null">
+                and t.start_time &gt;= #{beginTime}
+            </if>
+            <if test="endTime != null">
+                and t.start_time &lt;= #{endTime}
+            </if>
+        </where>
         order by t.start_time desc
     </select>
 

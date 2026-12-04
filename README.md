@@ -228,7 +228,7 @@ MqUtils.send(AmqpMqConstants.AMQP_DEMO_EXCHANGE, AmqpMqConstants.AMQP_DEMO_ROUTI
 | `BizMessageConsumer` | 消费者，经 `ISysMessageService` 落库 `sys_message` 后推送 SSE，推送内容取 `content`；推送走 `SseMessageUtils.publishMessage()`（Redis 发布订阅），多实例部署时各实例各自投递本机连接 |
 | `BizMessageDlxConsumer` | 死信消费者，记录重试耗尽的消息通知，供人工补发 |
 | `BizMessageMqConfig` | 队列/交换机/延迟/死信声明，队列前缀 `amqp-biz-message-*` |
-| `FlowNotifyListener` | **流程站内信**：监听 `FlowTaskCreatedEvent`（有新待办）/ `FlowStatusEvent`（通过、驳回时回告发起人），在事务提交后交给 Spring 应用线程池发送 —— 见下方「为什么发通知要再异步一跳」 |
+| `FlowNotifyListener` | **流程站内信**：监听 `FlowTaskCreatedEvent`（有新待办）/ `FlowStatusEvent`（通过、驳回时回告发起人），在事务提交后交给 Spring 应用线程池发送；MQ 开启时走 `BizMessageProducer`，MQ 关闭时降级为直接 `ISysMessageService.insertByBo` 落库 + SSE（见下方「为什么发通知要再异步一跳」） |
 
 > **为什么发通知要再异步一跳**：引擎方法上的 `@Lock4j` order 是 `Ordered.HIGHEST_PRECEDENCE`，事务 advisor 是默认的 `LOWEST_PRECEDENCE`，order 越小越靠外 ⇒ **锁在外、事务在内**，`@TransactionalEventListener(AFTER_COMMIT)` 回调执行时锁**尚未释放**（`LockInterceptor` 的 release 在 `finally`）。若在回调里直接发 MQ，broker 不可达时的连接阻塞会全部落在锁内，同一 `instanceId` 的并发审批 3 秒后拿到 `LockFailureException` → 503。监听器因此只做一次入队（微秒级），真正的发送与阻塞交给 Spring 的应用线程池。
 >
@@ -254,7 +254,7 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 
 > ⚠️ `BizMessageProducer` / `BizMessageConsumer` / `BizMessageMqConfig` 均带 `@ConditionalOnProperty(mq.enabled=true)`，MQ 关闭时**整体不装配**，消息不会被发送。业务代码按需注入，勿声明为必需依赖。
 >
-> ⚠️ **流程站内信依赖 MQ**：`dev` 的 `mq.enabled=true`，`prod` 为 `false` —— **prod 环境下流程通知（待办提醒、结果回告）整体不生效**，审批链路本身正常，监听器只打一行 `warn` 日志（`MQ 未启用（mq.enabled=false），跳过…`）。上生产前需确认是否需要开启 MQ，否则该功能静默归零。
+> ⚠️ **流程站内信不再依赖 MQ**：`dev` 的 `mq.enabled=true`，`prod` 为 `false`。MQ 关闭时 `FlowNotifyListener` 会降级为**直接落库 `sys_message` + SSE 推送**，待办提醒与审批结果回告仍然生效（不再静默归零）；MQ 开启时仍走异步 + 重试 + 死信队列。
 
 ---
 
@@ -383,6 +383,22 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | `biz_flow_task_ext` | `BizFlowTaskExt` | 审批任务拓展表 |
 | `biz_flow_history` | `BizFlowHistory` | 流程历史表 |
 | `biz_flow_item_decision` | `BizFlowItemDecision` | 流程条目判定表（一行 = 某任务对某业务条目的一次同意 / 驳回；只增不改、无 `del_flag`，`uk_task_item` 保证同任务同条目只判一次；由 `IBizFlowItemDecisionService` 记录，业务 `FlowApproveValidator` 在「同意」前校验本节点是否还有条目未判定） |
+
+#### 流程引擎行为约定（2026-12-04 审计修复后）
+
+| 约定 | 说明 |
+|------|------|
+| 实例与任务一致性 | `approve` / `reject` / `transfer` 一律以**任务所属实例**为准，并校验请求中的 `instanceId` 与任务一致；实例非「进行中」时拒绝任何任务动作（避免撤销/驳回后残留待办把流程重新推起来） |
+| 同一节点只允许一次处理 | `single` 与 `any`：一人通过后同节点其余待办置「已跳过」；`all`（会签）：其余待办保留，必须全部通过。只有 `any` 的 `candidate_ids` 会写候选人池，`single` / `all` 只认 `assignee_id` 本人，禁止代签 |
+| 审批人有效性 | 按角色/表达式解析出的审批人统一过滤：账号存在、状态正常、非散户；解析为空时建链直接报错，不会生成 `assignee_id` 为空的死待办 |
+| 链路空保护 | 发起 / 重新提交 / 重新审批时若按条件算不出任何可激活节点，直接抛业务异常并回滚，不再产生「进行中但 0 待办」的僵尸实例 |
+| 重走权限 | HTTP 调用 `resubmit` / `reApprove` 仅允许当前发起人，或持有 `flow:flowInstance:edit` 的管理员（管理员代重走时发起人保持不变）；服务端内部显式传 `initiatorId` 时不受限（业务自动重走/定时任务）。重走会清空上一轮的 `pickApprover_*` 变量并刷新 `start_time` |
+| 只读接口鉴权 | `chain` / `taskExt` 增加对象级鉴权：发起人、链路参与人（任务处理人/候选人/历史操作人）或持有 `flow:flowInstance:query` / `flow:flowInstance:list` 的管理员；`rejectTargets` 仅当前待办处理人可查 |
+| 管理端实例只读 | `flowInstance` 只保留 list / get / export，增改删接口已下线（实例只能由引擎驱动，避免绕过状态机与软删占用 `uk_business` 导致业务永久无法再发起） |
+| 节点活配置保护 | 定义存在进行中实例时，`flowNode.edit` 只允许改名称/备注；审批人/排序/条件等配置必须走「新增版本」 |
+| 重新审批入口 | 新增 `POST /flow/reApprove`，语义为「已通过的流程在业务数据变更后重走一轮」，前端可用 |
+| 撤销锁键 | 撤销统一按 `instanceId` 加锁（按业务撤销的接口先查实例再按实例撤销），与审批动作同一把锁，避免并发丢失更新 |
+| 增量脚本 | 索引与字段加宽见 `script/sql/20261204_flow_audit_fix.sql`；唯一约束需先查重再手工加（脚本末尾附检查 SQL） |
 
 ---
 
@@ -1506,14 +1522,15 @@ java -jar target/yuex-admin.jar
 
 ### 数据库支持
 
-仅支持 MySQL 8.0。`script/sql/` 下只有两个 MySQL 方言脚本：
+仅支持 MySQL 8.0。`script/sql/` 下的 MySQL 方言脚本：
 
 | 脚本 | 内容 |
 |------|------|
 | `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V4** = V3 + `20261203` 增量折叠，34 张表：结构 + 最基础系统种子数据；不含业务数据与演示数据） |
 | `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_job` / `sj_system_user` 4 张配置表带数据） |
+| `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V4 后也要执行 |
 
-> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V4** —— 在 V3（已折叠 `20261021` 流程条目判定表、`20261026` 流程节点 `pick_assignee`、`20261117` `app.version` 参数、`20261127` 初始密码强制修改开关）基础上，又折叠了 `20261203_clean_dead_menu_and_add_default_roles` 增量：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色（管理员持全部菜单，散户注册自动授予）、清空业务类型字典数据、多级配置增加全局唯一且可为空的 `config_key` 列。空库导入 V4 后无需再执行任何增量脚本。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**后续变更仍走 `script/sql/` 下的增量脚本**，不再回改全量脚本。
+> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V4** —— 在 V3（已折叠 `20261021` 流程条目判定表、`20261026` 流程节点 `pick_assignee`、`20261117` `app.version` 参数、`20261127` 初始密码强制修改开关）基础上，又折叠了 `20261203_clean_dead_menu_and_add_default_roles` 增量：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色（管理员持全部菜单，散户注册自动授予）、清空业务类型字典数据、多级配置增加全局唯一且可为空的 `config_key` 列。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**V4 之后新增的变更（如本仓库的 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本**。
 
 > 仓库中**不存在** Oracle / PostgreSQL / SQL Server 的建表脚本（CLAUDE.md 规则 6 明确「仅保留 MySQL 方言」）。
 

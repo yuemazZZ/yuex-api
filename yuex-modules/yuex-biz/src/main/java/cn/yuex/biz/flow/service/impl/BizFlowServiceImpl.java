@@ -1,5 +1,6 @@
 package cn.yuex.biz.flow.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.json.JSONUtil;
 import cn.yuex.biz.flow.domain.BizFlowDefinition;
@@ -53,6 +54,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.expression.AccessException;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
@@ -95,6 +97,21 @@ public class BizFlowServiceImpl implements BizFlowService {
      * 否则发起时伪造一个键就能跳过上一审批人的指定。</p>
      */
     private static final String PICK_APPROVER_VAR_PREFIX = "pickApprover_";
+
+    /**
+     * 查看任意流程实例的权限标识（流程监控/管理端使用）
+     */
+    private static final String INSTANCE_VIEW_PERMISSION = "flow:flowInstance:query";
+
+    /**
+     * 流程实例列表权限（监控页只授了 list 未授 query 时，也允许查看链路/附件）
+     */
+    private static final String INSTANCE_LIST_PERMISSION = "flow:flowInstance:list";
+
+    /**
+     * 重新提交/重新审批的额外权限标识（非发起人代重走时使用）
+     */
+    private static final String INSTANCE_EDIT_PERMISSION = "flow:flowInstance:edit";
 
     private final BizFlowDefinitionMapper definitionMapper;
     private final BizFlowNodeMapper nodeMapper;
@@ -150,10 +167,20 @@ public class BizFlowServiceImpl implements BizFlowService {
         instance.setStatus(FlowInstanceStatus.RUNNING.getCode());
         instance.setStartTime(new Date());
         instance.setVariables(JSONUtil.toJsonStr(flowVars));
-        instanceMapper.insert(instance);
+        try {
+            instanceMapper.insert(instance);
+        } catch (DuplicateKeyException e) {
+            // 并发发起由 @Lock4j + 唯一键双保险；唯一键冲突时转为业务提示，避免 500。
+            // 注意 uk_business 不含 del_flag：历史上被逻辑删除的实例仍占着唯一键，
+            // 业务主键复用同一 ID 会走到这里，提示里保留「含历史实例」的说明。
+            throw new ServiceException("该业务已存在流程实例（含历史作废实例），请勿重复发起");
+        }
         // 4. 按条件生成初始链路
         Map<String, Object> evalVars = buildEvalVariables(instance, flowVars);
-        generateChain(instance, nodes, Long.MIN_VALUE, evalVars);
+        if (!generateChain(instance, nodes, Long.MIN_VALUE, evalVars)) {
+            // 所有节点条件均不成立 / 没有可激活的审批节点时不能留下 0 待办的僵尸实例
+            throw new ServiceException("流程链路为空，请检查流程定义的节点条件与审批人配置");
+        }
         updateCurrentNodeIds(instance);
         instanceMapper.updateById(instance);
         // 5. 记录发起历史
@@ -172,11 +199,20 @@ public class BizFlowServiceImpl implements BizFlowService {
     public void approve(BizFlowApproveBo bo) {
         Long userId = LoginHelper.getUserId();
         BizFlowTask task = checkPendingTask(bo.getTaskId(), userId);
-        BizFlowInstance instance = instanceMapper.selectById(bo.getInstanceId());
+        // 实例一律以任务所属实例为准：客户端传入的 instanceId 只用于锁键与交叉校验，
+        // 不能作为定位依据（否则可用 A 的任务改 B 的实例，见 transfer 的一致性校验）
+        BizFlowInstance instance = instanceMapper.selectById(task.getInstanceId());
         if (instance == null) {
             throw new ServiceException("流程实例不存在");
         }
+        if (!Objects.equals(instance.getInstanceId(), bo.getInstanceId())) {
+            throw new ServiceException("任务不属于该流程实例");
+        }
+        assertInstanceRunning(instance);
         BizFlowNode node = nodeMapper.selectById(task.getNodeId());
+        if (node == null) {
+            throw new ServiceException("当前节点不存在，流程配置异常，请联系管理员处理");
+        }
         // 0. 业务放行校验：如「该任务下还有条目没逐条同意/驳回」时不允许点确定
         validateBeforeApprove(instance, task, node, bo);
         // 1. 当前任务 → 已通过
@@ -186,12 +222,14 @@ public class BizFlowServiceImpl implements BizFlowService {
         taskMapper.updateById(task);
         // 1.1 保存审批拓展数据
         saveTaskExts(task.getTaskId(), bo.getTaskExts());
-        // 2. 或签：其余候选人子任务 → 已跳过
-        if (node != null) {
-            handleAnyMode(task, node.getApproveMode());
-        }
+        // 2. 单人/或签：一人通过后，同节点其余待办 → 已跳过（避免残留待办重复推进）
+        handleNonAllSiblings(task, node.getApproveMode());
         // 3. 会签：需全部通过才继续，否则等待
-        if (node != null && !isNodeCompleted(instance.getInstanceId(), task.getNodeId(), node.getApproveMode())) {
+        if (!isNodeCompleted(instance.getInstanceId(), task.getNodeId(), node.getApproveMode())) {
+            // 等待其他会签人时也要接住本次提交的流程变量（否则该审批人的修改在最终推进时丢失）
+            Map<String, Object> waitingVars = loadFlowVariables(instance);
+            waitingVars.putAll(sanitizeVariables(bo.getVariables()));
+            instance.setVariables(JSONUtil.toJsonStr(waitingVars));
             updateCurrentNodeIds(instance);
             instanceMapper.updateById(instance);
             return;
@@ -200,7 +238,7 @@ public class BizFlowServiceImpl implements BizFlowService {
         Map<String, Object> flowVars = loadFlowVariables(instance);
         flowVars.putAll(sanitizeVariables(bo.getVariables()));
         // 5. 下一节点若由本级审批人指定：校验候选池并写入选择结果，随后建链时据此取人
-        long currentSort = node != null ? node.getNodeSort() : Long.MAX_VALUE;
+        long currentSort = node.getNodeSort();
         List<BizFlowNode> nodes = loadNodes(instance.getDefinitionId());
         Map<String, Object> evalVars = buildEvalVariables(instance, flowVars);
         resolvePickAssignee(nodes, currentSort, evalVars, flowVars, bo);
@@ -236,22 +274,29 @@ public class BizFlowServiceImpl implements BizFlowService {
     public void reject(BizFlowRejectBo bo) {
         Long userId = LoginHelper.getUserId();
         BizFlowTask task = checkPendingTask(bo.getTaskId(), userId);
-        BizFlowInstance instance = instanceMapper.selectById(bo.getInstanceId());
+        // 实例以任务所属实例为准，并与客户端传入值交叉校验（与 approve 同一口径）
+        BizFlowInstance instance = instanceMapper.selectById(task.getInstanceId());
         if (instance == null) {
             throw new ServiceException("流程实例不存在");
         }
+        if (!Objects.equals(instance.getInstanceId(), bo.getInstanceId())) {
+            throw new ServiceException("任务不属于该流程实例");
+        }
+        assertInstanceRunning(instance);
         BizFlowNode currentNode = nodeMapper.selectById(task.getNodeId());
+        if (currentNode == null) {
+            throw new ServiceException("当前节点不存在，流程配置异常，请联系管理员处理");
+        }
         BizFlowNode targetNode = nodeMapper.selectById(bo.getTargetNodeId());
         if (targetNode == null) {
             throw new ServiceException("目标节点不存在");
         }
         // 目标节点必须是本流程定义中当前节点之前的开始/审批节点
         // 前端下拉已过滤，此处兜住绕过页面直调接口的情况（往前跳会跳过中间审批人，跨定义会串链路）
-        if (currentNode != null
-            && (!currentNode.getDefinitionId().equals(targetNode.getDefinitionId())
-                || targetNode.getNodeSort() >= currentNode.getNodeSort()
-                || !(FlowNodeType.START.getCode().equals(targetNode.getNodeType())
-                     || FlowNodeType.APPROVAL.getCode().equals(targetNode.getNodeType())))) {
+        if (!currentNode.getDefinitionId().equals(targetNode.getDefinitionId())
+            || targetNode.getNodeSort() >= currentNode.getNodeSort()
+            || !(FlowNodeType.START.getCode().equals(targetNode.getNodeType())
+                 || FlowNodeType.APPROVAL.getCode().equals(targetNode.getNodeType()))) {
             throw new ServiceException("驳回目标节点不合法");
         }
         // 1. 当前任务 → 已驳回
@@ -261,12 +306,10 @@ public class BizFlowServiceImpl implements BizFlowService {
         taskMapper.updateById(task);
         // 1.1 保存审批拓展数据
         saveTaskExts(task.getTaskId(), bo.getTaskExts());
-        // 1.1 处理同节点其余待办任务（会签→已撤销，或签→已跳过），保证同一节点只有一次驳回
-        if (currentNode != null) {
-            handleRejectSiblings(task, currentNode.getApproveMode());
-        }
+        // 1.2 处理同节点其余待办任务（会签→已撤销，单人/或签→已跳过），保证同一节点只有一次驳回
+        handleRejectSiblings(task, currentNode.getApproveMode());
         // 2. 删除下游任务
-        long currentSort = currentNode != null ? currentNode.getNodeSort() : Long.MAX_VALUE;
+        long currentSort = currentNode.getNodeSort();
         clearDownstream(instance, currentSort);
         // 3. 按目标节点类型处理：驳回至开始节点 → 终止流程；驳回至审批节点 → 重新生成待办
         if (FlowNodeType.START.getCode().equals(targetNode.getNodeType())) {
@@ -332,6 +375,7 @@ public class BizFlowServiceImpl implements BizFlowService {
         if (instance == null) {
             throw new ServiceException("未找到可重新提交的流程，仅已驳回或已撤销的流程可重新提交");
         }
+        checkRestartPermission(instance, bo);
         doRestart(instance, bo, "重新提交");
     }
 
@@ -348,7 +392,37 @@ public class BizFlowServiceImpl implements BizFlowService {
         if (instance == null) {
             throw new ServiceException("未找到可重新审批的流程，仅已通过的流程可在业务数据变更后重新审批");
         }
+        checkRestartPermission(instance, bo);
         doRestart(instance, bo, "变更后重新审批");
+    }
+
+    /**
+     * 重走权限校验：HTTP 调用只允许「当前发起人本人」或持有流程实例编辑权限的管理员；
+     * 服务端内部显式指定 initiatorId 的场景（定时任务/业务自动重走）不做此限制。
+     *
+     * <p>管理员代重走时把 initiatorId 固定为原发起人，避免发起权被悄悄转移
+     * （发起权转移会连带改「我的发起」归属、结果回告对象与撤销权）。</p>
+     *
+     * @param instance 待重走的流程实例
+     * @param bo       重走入参
+     */
+    private void checkRestartPermission(BizFlowInstance instance, BizFlowResubmitBo bo) {
+        if (bo.getInitiatorId() != null) {
+            return;
+        }
+        Long userId = LoginHelper.getUserId();
+        if (userId == null) {
+            // 非请求线程（定时任务）没有登录态，沿用引擎原有兜底
+            return;
+        }
+        if (Objects.equals(userId, instance.getInitiatorId())) {
+            return;
+        }
+        if (StpUtil.hasPermission(INSTANCE_EDIT_PERMISSION)) {
+            bo.setInitiatorId(instance.getInitiatorId());
+            return;
+        }
+        throw new ServiceException("仅流程发起人可重新提交/重新审批");
     }
 
     /**
@@ -410,9 +484,10 @@ public class BizFlowServiceImpl implements BizFlowService {
      * <p>发起权转移 → 逻辑删除上一轮任务 → 覆盖标题与流程变量 → 状态置回进行中 → 按最新启用的定义重建链路 →
      * 记录历史 → 发布流程发起事件（由 {@code FlowStatusListener} 把业务状态回写为「审批中」）。</p>
      *
-     * <p><b>发起人不限本人</b>：谁重走，实例的 {@code initiatorId} 就归谁 —— 换人重走即完成发起权转移，
-     * 不再校验原发起人；{@link BizFlowResubmitBo#getInitiatorId() 显式指定的发起人} 优先（业务自动发起的
-     * 流程重走时仍记原发起人，如业务侧固定发起人）。连带后果：审批链按新发起人重算（条件表达式引用的 {@code initiatorId} 变了）、
+     * <p><b>发起人判定</b>：HTTP 调用仅当前发起人本人，或持有 {@code flow:flowInstance:edit} 的管理员
+     * （管理员代重走时保持原发起人，避免发起权被悄悄转移）；服务端内部显式指定
+     * {@link BizFlowResubmitBo#getInitiatorId() initiatorId} 的场景（业务自动重走/定时任务）以指定值为准，
+     * 可用于「业务侧固定发起人」。发起人一旦变化，审批链按新发起人重算（条件表达式引用的 {@code initiatorId} 变了）、
      * 该实例从「我的发起」列表迁到新发起人名下、结果回告与新待办提醒都发给新发起人、撤销权一并转移。
      * 历史不清洗：{@code biz_flow_history} 只增不改，上一轮的 {@code SUBMIT} 仍记原发起人，
      * 本轮 {@code RESUBMIT} 记重走者，换人痕迹可查。</p>
@@ -443,18 +518,25 @@ public class BizFlowServiceImpl implements BizFlowService {
         if (StringUtils.isNotBlank(bo.getTitle())) {
             instance.setTitle(bo.getTitle());
         }
-        if (bo.getVariables() != null) {
-            // 上一轮的「指定审批人」结果随整体替换一起作废，走到该节点时重新指定
-            instance.setVariables(JSONUtil.toJsonStr(sanitizeVariables(bo.getVariables())));
-        }
+        // 3.1 流程变量：本次提交则整体替换，否则沿用上一轮；无论哪种都要清掉「指定审批人」结果 ——
+        //     上一轮的 pickApprover_* 不能让本轮绕过「由上一审批人指定」的设计
+        Map<String, Object> restartVars = bo.getVariables() != null
+            ? sanitizeVariables(bo.getVariables())
+            : loadFlowVariables(instance);
+        restartVars.keySet().removeIf(key -> key != null && key.startsWith(PICK_APPROVER_VAR_PREFIX));
+        instance.setVariables(JSONUtil.toJsonStr(restartVars));
         // 4. 重置实例为进行中，重新生成链路
         instance.setStatus(FlowInstanceStatus.RUNNING.getCode());
         instance.setEndTime(null);
         instance.setCurrentNodeIds("");
+        // 重走是新的一轮，发起时间随之刷新（列表按 start_time 排序，「我的发起」不会沉到旧位置）
+        instance.setStartTime(new Date());
         // 4.1 流程定义有更新的启用版本时切到新版（必须在建链前改写，建链与落库都按新定义）
         instance.setDefinitionId(resolveNewerDefinitionId(instance));
         Map<String, Object> flowVars = loadFlowVariables(instance);
-        generateChain(instance, loadNodes(instance.getDefinitionId()), Long.MIN_VALUE, buildEvalVariables(instance, flowVars));
+        if (!generateChain(instance, loadNodes(instance.getDefinitionId()), Long.MIN_VALUE, buildEvalVariables(instance, flowVars))) {
+            throw new ServiceException("流程链路为空，请检查流程定义的节点条件与审批人配置");
+        }
         updateCurrentNodeIds(instance);
         instanceMapper.updateById(instance);
         // 4.2 显式清空结束时间：全局 updateStrategy=NOT_NULL，null 字段不进 SET，
@@ -477,17 +559,22 @@ public class BizFlowServiceImpl implements BizFlowService {
     public void transfer(BizFlowTransferBo bo) {
         Long userId = LoginHelper.getUserId();
         BizFlowTask task = checkPendingTask(bo.getTaskId(), userId);
-        BizFlowInstance instance = instanceMapper.selectById(bo.getInstanceId());
+        BizFlowInstance instance = instanceMapper.selectById(task.getInstanceId());
         if (instance == null) {
             throw new ServiceException("流程实例不存在");
         }
         // 任务与实例必须匹配：否则可用「A 实例的 ID 上锁 + B 实例的任务」绕过下面的转办范围校验
-        if (!Objects.equals(instance.getInstanceId(), task.getInstanceId())) {
+        if (!Objects.equals(instance.getInstanceId(), task.getInstanceId())
+            || !Objects.equals(instance.getInstanceId(), bo.getInstanceId())) {
             throw new ServiceException("任务不属于该流程实例");
         }
+        assertInstanceRunning(instance);
         // 0. 转办目标校验：不能转给自己，且必须是存在且启用的本企业账号（散户账号登不进管理端，发起人可转）
         validateTransferTarget(userId, bo.getAssigneeId());
         BizFlowNode node = nodeMapper.selectById(task.getNodeId());
+        if (node == null) {
+            throw new ServiceException("当前节点不存在，流程配置异常，请联系管理员处理");
+        }
         // 1. 原任务 → 已转办，记录原处理人
         task.setStatus(TaskStatus.TRANSFERRED.getCode());
         task.setOriginalAssigneeId(task.getAssigneeId());
@@ -535,27 +622,6 @@ public class BizFlowServiceImpl implements BizFlowService {
     }
 
     /**
-     * 撤销流程：根据业务类型和业务ID撤销进行中的流程
-     */
-    @Override
-    @Lock4j(keys = {"#businessType", "#businessId"})
-    @Transactional(rollbackFor = Exception.class)
-    public void cancel(String businessType, String businessId) {
-        Long userId = LoginHelper.getUserId();
-        BizFlowInstance instance = instanceMapper.selectOne(
-            Wrappers.<BizFlowInstance>lambdaQuery()
-                .eq(BizFlowInstance::getBusinessType, businessType)
-                .eq(BizFlowInstance::getBusinessId, businessId)
-                .eq(BizFlowInstance::getStatus, FlowInstanceStatus.RUNNING.getCode())
-                .orderByDesc(BizFlowInstance::getInstanceId)
-                .last("limit 1"));
-        if (instance == null) {
-            throw new ServiceException("未找到进行中的流程");
-        }
-        doCancel(instance, userId);
-    }
-
-    /**
      * 执行撤销流程
      */
     private void doCancel(BizFlowInstance instance, Long userId) {
@@ -568,15 +634,16 @@ public class BizFlowServiceImpl implements BizFlowService {
             && !FlowInstanceStatus.REJECTED.getCode().equals(instance.getStatus())) {
             throw new ServiceException("仅进行中或已驳回的流程可撤销");
         }
-        // 1. 实例状态置为已撤销
+        // 1. 实例状态置为已撤销，并清空当前节点（否则已撤销实例仍显示「当前节点」）
         instance.setStatus(FlowInstanceStatus.CANCELED.getCode());
         instance.setEndTime(new Date());
+        instance.setCurrentNodeIds("");
         instanceMapper.updateById(instance);
-        // 2. 撤销当前待办任务
+        // 2. 撤销当前待办与预生成的未到达任务（未到达任务不清理会永远留在链路里）
         List<BizFlowTask> tasks = taskMapper.selectList(
             Wrappers.<BizFlowTask>lambdaQuery()
                 .eq(BizFlowTask::getInstanceId, instance.getInstanceId())
-                .eq(BizFlowTask::getStatus, TaskStatus.PENDING.getCode()));
+                .in(BizFlowTask::getStatus, TaskStatus.PENDING.getCode(), TaskStatus.NOT_REACHED.getCode()));
         for (BizFlowTask task : tasks) {
             task.setStatus(TaskStatus.CANCELED.getCode());
             task.setHandleTime(new Date());
@@ -655,6 +722,9 @@ public class BizFlowServiceImpl implements BizFlowService {
                 .apply(StringUtils.isNotBlank(bo.getBusinessType()),
                     "instance_id IN (SELECT instance_id FROM biz_flow_instance WHERE business_type = {0} AND del_flag = '0')",
                     bo.getBusinessType())
+                .apply(StringUtils.isNotBlank(bo.getTitle()),
+                    "instance_id IN (SELECT instance_id FROM biz_flow_instance WHERE title LIKE CONCAT('%', {0}, '%') AND del_flag = '0')",
+                    bo.getTitle())
                 .orderByDesc(BizFlowTask::getAssignTime));
         return new TableDataInfo<>(toTaskInfoVos(page.getRecords()), page.getTotal());
     }
@@ -668,10 +738,14 @@ public class BizFlowServiceImpl implements BizFlowService {
         Page<BizFlowTask> page = taskMapper.selectPage(pageQuery.build(),
             Wrappers.<BizFlowTask>lambdaQuery()
                 .eq(BizFlowTask::getAssigneeId, userId)
-                .in(BizFlowTask::getStatus, TaskStatus.APPROVED.getCode(), TaskStatus.REJECTED.getCode(), TaskStatus.TRANSFERRED.getCode())
+                .in(BizFlowTask::getStatus, TaskStatus.APPROVED.getCode(), TaskStatus.REJECTED.getCode(),
+                    TaskStatus.TRANSFERRED.getCode(), TaskStatus.CANCELED.getCode())
                 .apply(StringUtils.isNotBlank(bo.getBusinessType()),
                     "instance_id IN (SELECT instance_id FROM biz_flow_instance WHERE business_type = {0} AND del_flag = '0')",
                     bo.getBusinessType())
+                .apply(StringUtils.isNotBlank(bo.getTitle()),
+                    "instance_id IN (SELECT instance_id FROM biz_flow_instance WHERE title LIKE CONCAT('%', {0}, '%') AND del_flag = '0')",
+                    bo.getTitle())
                 .orderByDesc(BizFlowTask::getHandleTime));
         return new TableDataInfo<>(toTaskInfoVos(page.getRecords()), page.getTotal());
     }
@@ -696,6 +770,10 @@ public class BizFlowServiceImpl implements BizFlowService {
         Long userId = LoginHelper.getUserId();
         Page<BizFlowInstanceVo> page = instanceMapper.selectInitiatedPage(pageQuery.build(), userId,
             StringUtils.trimToNull(bo.getBusinessType()),
+            StringUtils.trimToNull(bo.getTitle()),
+            StringUtils.trimToNull(bo.getStatus()),
+            bo.getBeginTime(),
+            bo.getEndTime(),
             HistoryAction.SUBMIT.getCode(), HistoryAction.RESUBMIT.getCode());
         List<BizFlowInstanceVo> voList = page.getRecords();
         // 补充流程定义名称与当前节点名称（发起人昵称由 VO 上的 @Translation 在序列化时填充）
@@ -752,10 +830,8 @@ public class BizFlowServiceImpl implements BizFlowService {
      */
     @Override
     public List<BizFlowNodeVo> rejectTargets(Long taskId) {
-        BizFlowTask task = taskMapper.selectById(taskId);
-        if (task == null) {
-            throw new ServiceException("任务不存在");
-        }
+        // 只允许当前任务处理人查看可驳回节点（原实现只按 taskId 查，任意登录用户可枚举别人的任务）
+        BizFlowTask task = checkPendingTask(taskId, LoginHelper.getUserId());
         BizFlowNode currentNode = nodeMapper.selectById(task.getNodeId());
         if (currentNode == null) {
             return Collections.emptyList();
@@ -822,6 +898,48 @@ public class BizFlowServiceImpl implements BizFlowService {
     }
 
     /**
+     * 校验当前登录人是否有权查看该流程实例
+     *
+     * <p>可见口径：流程发起人、链路参与人（拿过任务或操作过历史）、持有
+     * {@code flow:flowInstance:query} 的流程管理员。非请求线程（无登录态）不限制。</p>
+     *
+     * @param instanceId 流程实例ID
+     */
+    @Override
+    public void checkInstanceReadable(Long instanceId) {
+        BizFlowInstance instance = instanceMapper.selectById(instanceId);
+        if (instance == null) {
+            throw new ServiceException("流程实例不存在");
+        }
+        Long userId = LoginHelper.getUserId();
+        if (userId == null) {
+            return;
+        }
+        if (userId.equals(instance.getInitiatorId())
+            || StpUtil.hasPermission(INSTANCE_VIEW_PERMISSION)
+            || StpUtil.hasPermission(INSTANCE_LIST_PERMISSION)) {
+            return;
+        }
+        // 链路参与人：当前任务处理人/候选人，或历史操作人（换人重走后历史不清洗，仍可查看）
+        Long taskCount = taskMapper.selectCount(
+            Wrappers.<BizFlowTask>lambdaQuery()
+                .eq(BizFlowTask::getInstanceId, instanceId)
+                .and(w -> w.eq(BizFlowTask::getAssigneeId, userId)
+                    .or().apply("FIND_IN_SET({0}, candidate_ids)", userId)));
+        if (taskCount != null && taskCount > 0) {
+            return;
+        }
+        Long historyCount = historyMapper.selectCount(
+            Wrappers.<BizFlowHistory>lambdaQuery()
+                .eq(BizFlowHistory::getInstanceId, instanceId)
+                .eq(BizFlowHistory::getOperatorId, userId));
+        if (historyCount != null && historyCount > 0) {
+            return;
+        }
+        throw new ServiceException("无权查看该流程");
+    }
+
+    /**
      * 根据流程实例ID获取审批链路（按任务执行顺序，含驳回回溯）
      *
      * <p>「由上一审批人指定审批人」（pickAssignee = 1）的下游节点在指定之前不建任务行，
@@ -830,9 +948,13 @@ public class BizFlowServiceImpl implements BizFlowService {
      */
     @Override
     public List<FlowTaskInfoVo> chain(Long instanceId) {
+        // 审批链路含标题、业务ID、审批意见，必须做对象级鉴权（发起人 / 链路参与人 / 实例查看权限）
+        checkInstanceReadable(instanceId);
         List<BizFlowTask> tasks = taskMapper.selectList(
             Wrappers.<BizFlowTask>lambdaQuery()
                 .eq(BizFlowTask::getInstanceId, instanceId)
+                // 按节点顺序 + 任务创建顺序展示：驳回回溯后新任务的 taskId 更大，只按 taskId 排序会错位
+                .orderByAsc(BizFlowTask::getNodeSort)
                 .orderByAsc(BizFlowTask::getTaskId));
         List<FlowTaskInfoVo> vos = new ArrayList<>(toTaskInfoVos(tasks));
         BizFlowInstance instance = instanceMapper.selectById(instanceId);
@@ -908,6 +1030,20 @@ public class BizFlowServiceImpl implements BizFlowService {
             }
             return vo;
         }).collect(Collectors.toList());
+    }
+
+    /**
+     * 校验实例仍处于进行中：终态实例（已通过/已驳回/已撤销）不允许再被任务动作推进
+     *
+     * <p>没有这层校验时，驳回/撤销后残留的待办仍能把流程重新推起来，
+     * 出现「已撤销实例又长出待办」「已通过实例又被改写」。</p>
+     *
+     * @param instance 流程实例
+     */
+    private void assertInstanceRunning(BizFlowInstance instance) {
+        if (!FlowInstanceStatus.RUNNING.getCode().equals(instance.getStatus())) {
+            throw new ServiceException("流程当前状态不允许该操作，请刷新后重试");
+        }
     }
 
     /**
@@ -992,7 +1128,11 @@ public class BizFlowServiceImpl implements BizFlowService {
             return;
         }
         List<Long> distinctApprovers = approvers.stream().distinct().toList();
-        String candidateIds = distinctApprovers.stream().map(String::valueOf).collect(Collectors.joining(","));
+        // 只有「或签」需要候选人池（任意候选人可处理任一任务行）；
+        // 单人/会签只认自己的 assigneeId，否则同一节点的人可以互相代签、把会签一个人点完
+        String candidateIds = ApproveMode.ANY.getCode().equals(node.getApproveMode())
+            ? distinctApprovers.stream().map(String::valueOf).collect(Collectors.joining(","))
+            : "";
         List<BizFlowTask> created = new ArrayList<>();
         for (Long approver : distinctApprovers) {
             BizFlowTask task = new BizFlowTask();
@@ -1028,16 +1168,19 @@ public class BizFlowServiceImpl implements BizFlowService {
     }
 
     /**
-     * 或签：一人通过后，其余待办候选人 → 已跳过
+     * 单人/或签：一人处理完后，同节点其余待办 → 已跳过
+     *
+     * <p>单人节点若按角色解析出多名审批人（处理人是「先到先得」），必须在这里清掉其余待办，
+     * 否则残留的 PENDING 会让人重复推进下游；会签（ALL）要等所有人，不能清理。</p>
      */
-    private void handleAnyMode(BizFlowTask approvedTask, String approveMode) {
-        if (!ApproveMode.ANY.getCode().equals(approveMode)) {
+    private void handleNonAllSiblings(BizFlowTask handledTask, String approveMode) {
+        if (ApproveMode.ALL.getCode().equals(approveMode)) {
             return;
         }
         List<BizFlowTask> siblings = taskMapper.selectList(
             Wrappers.<BizFlowTask>lambdaQuery()
-                .eq(BizFlowTask::getInstanceId, approvedTask.getInstanceId())
-                .eq(BizFlowTask::getNodeId, approvedTask.getNodeId())
+                .eq(BizFlowTask::getInstanceId, handledTask.getInstanceId())
+                .eq(BizFlowTask::getNodeId, handledTask.getNodeId())
                 .eq(BizFlowTask::getStatus, TaskStatus.PENDING.getCode()));
         for (BizFlowTask sibling : siblings) {
             sibling.setStatus(TaskStatus.SKIPPED.getCode());
@@ -1047,14 +1190,10 @@ public class BizFlowServiceImpl implements BizFlowService {
     }
 
     /**
-     * 驳回时处理同节点其余待办任务（会签→已撤销，或签→已跳过），保证同一节点只有一次驳回
+     * 驳回时处理同节点其余待办任务（会签→已撤销，单人/或签→已跳过），保证同一节点只有一次驳回
      */
     private void handleRejectSiblings(BizFlowTask rejectedTask, String approveMode) {
-        // 单人无其余候选人，无需处理
-        if (ApproveMode.SINGLE.getCode().equals(approveMode)) {
-            return;
-        }
-        // 会签其余待办 → 已撤销；或签其余待办 → 已跳过
+        // 会签其余待办 → 已撤销；单人/或签其余待办 → 已跳过
         TaskStatus siblingStatus = ApproveMode.ALL.getCode().equals(approveMode)
             ? TaskStatus.CANCELED : TaskStatus.SKIPPED;
         List<BizFlowTask> siblings = taskMapper.selectList(
@@ -1092,7 +1231,7 @@ public class BizFlowServiceImpl implements BizFlowService {
      */
     private List<Long> resolveApprovers(BizFlowNode node, Map<String, Object> evalVars) {
         if (isPick(node)) {
-            return toLongList(evalVars.get(pickVarKey(node.getNodeId())));
+            return filterActiveApprovers(toLongList(evalVars.get(pickVarKey(node.getNodeId()))));
         }
         return resolveApproverPool(node, evalVars);
     }
@@ -1100,7 +1239,9 @@ public class BizFlowServiceImpl implements BizFlowService {
     /**
      * 解析节点配置的候选审批人（user 指定成员 / role 指定角色 / expr 表达式）
      *
-     * <p>pickAssignee = 1 时这是「可选范围」而不是最终审批人。</p>
+     * <p>pickAssignee = 1 时这是「可选范围」而不是最终审批人。
+     * 解析结果统一过一遍有效性过滤：停用/删除账号与散户账号不能成为审批人
+     * （按角色解析直接读 sys_user_role，不过滤用户状态会产出永远处理不了的死待办）。</p>
      */
     private List<Long> resolveApproverPool(BizFlowNode node, Map<String, Object> evalVars) {
         String type = node.getApproverType();
@@ -1109,16 +1250,40 @@ public class BizFlowServiceImpl implements BizFlowService {
             return Collections.emptyList();
         }
         if (ApproverType.USER.getCode().equals(type)) {
-            return JSONUtil.parseArray(config).toList(Long.class);
+            return filterActiveApprovers(JSONUtil.parseArray(config).toList(Long.class));
         }
         if (ApproverType.ROLE.getCode().equals(type)) {
             List<Long> roleIds = JSONUtil.parseArray(config).toList(Long.class);
-            return userService.selectUserIdsByRoleIds(roleIds);
+            return filterActiveApprovers(userService.selectUserIdsByRoleIds(roleIds));
         }
         if (ApproverType.EXPR.getCode().equals(type)) {
-            return toLongList(evaluateSpel(config, evalVars));
+            return filterActiveApprovers(toLongList(evaluateSpel(config, evalVars)));
         }
         return Collections.emptyList();
+    }
+
+    /**
+     * 过滤出可用的审批人：账号存在、状态正常（{@code selectListByIds} 已过滤）、且不是散户
+     *
+     * @param userIds 原始审批人ID列表（可能含 null/重复）
+     * @return 去重后的有效审批人ID列表（可能为空，为空时由建链方明确报错）
+     */
+    private List<Long> filterActiveApprovers(List<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> distinct = userIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, UserDTO> userMap = userService.selectListByIds(distinct).stream()
+            .collect(Collectors.toMap(UserDTO::getUserId, user -> user, (a, b) -> a));
+        return distinct.stream()
+            .filter(id -> {
+                UserDTO user = userMap.get(id);
+                return user != null && !UserType.APP_USER.getUserType().equals(user.getUserType());
+            })
+            .toList();
     }
 
     /**
@@ -1239,24 +1404,34 @@ public class BizFlowServiceImpl implements BizFlowService {
 
     /**
      * 求值 SpEL 表达式（支持 ${} 包裹、变量、#类名.方法名(参数) Bean 调用）
+     *
+     * <p>表达式来自管理端配置，写错/Bean 不存在时统一转成业务异常并带上表达式原文，
+     * 避免每次审批都抛 500 且日志里看不出是哪个节点配错。</p>
      */
     private Object evaluateSpel(String expression, Map<String, Object> evalVars) {
         if (StringUtils.isBlank(expression)) {
             return null;
         }
         String expr = expression.trim();
-        // 支持 ${...} 包裹写法
-        if (expr.startsWith("${") && expr.endsWith("}")) {
-            expr = expr.substring(2, expr.length() - 1);
+        try {
+            // 支持 ${...} 包裹写法
+            if (expr.startsWith("${") && expr.endsWith("}")) {
+                expr = expr.substring(2, expr.length() - 1);
+            }
+            // 将 #类名 转为 Spring SpEL 的 @beanName 引用
+            expr = expr.replaceAll("#([A-Z][a-zA-Z0-9_]*)", "@$1");
+            StandardEvaluationContext context = new StandardEvaluationContext();
+            if (evalVars != null) {
+                evalVars.forEach(context::setVariable);
+            }
+            context.setBeanResolver((ctx, beanName) -> resolveBean(beanName));
+            return SPEL_PARSER.parseExpression(expr).getValue(context);
+        } catch (ServiceException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("流程表达式求值失败：expression={}", expression, e);
+            throw new ServiceException("流程表达式配置错误：" + expression);
         }
-        // 将 #类名 转为 Spring SpEL 的 @beanName 引用
-        expr = expr.replaceAll("#([A-Z][a-zA-Z0-9_]*)", "@$1");
-        StandardEvaluationContext context = new StandardEvaluationContext();
-        if (evalVars != null) {
-            evalVars.forEach(context::setVariable);
-        }
-        context.setBeanResolver((ctx, beanName) -> resolveBean(beanName));
-        return SPEL_PARSER.parseExpression(expr).getValue(context);
     }
 
     /**
@@ -1287,12 +1462,14 @@ public class BizFlowServiceImpl implements BizFlowService {
             return Collections.emptyList();
         }
         if (result instanceof Collection<?> coll) {
-            return coll.stream().map(Convert::toLong).collect(Collectors.toList());
+            // 表达式可能返回含 null 的集合，直接 Convert 会得到 null 元素，进而建出 assignee 为空的任务
+            return coll.stream().map(Convert::toLong).filter(Objects::nonNull).collect(Collectors.toList());
         }
         if (result instanceof Number num) {
             return List.of(num.longValue());
         }
-        return List.of(Convert.toLong(result));
+        Long value = Convert.toLong(result);
+        return value == null ? Collections.emptyList() : List.of(value);
     }
 
     /**
@@ -1350,6 +1527,10 @@ public class BizFlowServiceImpl implements BizFlowService {
         for (BizFlowTaskExtBo extBo : taskExts) {
             if (extBo == null) {
                 continue;
+            }
+            // 级联校验在默认分组下不生效（BO 上的约束是 AddGroup/EditGroup），这里显式兜住
+            if (StringUtils.isBlank(extBo.getFieldName())) {
+                throw new ServiceException("审批拓展字段名不能为空");
             }
             BizFlowTaskExt ext = MapstructUtils.convert(extBo, BizFlowTaskExt.class);
             // 由服务端强制指定关联任务ID，忽略前端传入的 taskId / extId

@@ -59,8 +59,8 @@ public interface BizFlowService {
     /**
      * 重新提交：已驳回 / 已撤销后，复用原实例重新生成链路
      *
-     * <p><b>不限原发起人</b>：谁重走，发起权即归谁（实例的 {@code initiatorId} 会被改写为重走者），
-     * 审批链随之按新发起人重算。</p>
+     * <p>HTTP 调用仅允许当前发起人本人，或持有 {@code flow:flowInstance:edit} 的管理员（管理员代重走时
+     * 发起人保持不变）；服务端内部显式指定 initiatorId 时不做此限制（业务自动重走 / 定时任务）。</p>
      *
      * @param bo 重新提交入参
      */
@@ -72,7 +72,7 @@ public interface BizFlowService {
      * <p>与 {@link #resubmit} 的区别仅在允许重走的实例状态：本方法要求实例为「已通过」，
      * 重走后实例回到「进行中」，业务状态由 {@code FlowStatusListener} 回写为审批中。</p>
      *
-     * <p>同 {@link #resubmit}，不限原发起人，发起权归重走者。</p>
+     * <p>权限口径同 {@link #resubmit}：仅当前发起人或 {@code flow:flowInstance:edit} 管理员。</p>
      *
      * @param bo 重新审批入参（业务类型 + 业务主键 + 覆盖的标题与流程变量）
      */
@@ -139,19 +139,17 @@ public interface BizFlowService {
     List<FlowTaskInfoVo> chain(Long instanceId);
 
     /**
+     * 校验当前登录人是否有权查看该流程实例（发起人 / 链路参与人 / 流程实例查看权限）
+     *
+     * @param instanceId 流程实例ID
+     */
+    void checkInstanceReadable(Long instanceId);
+    /**
      * 撤销流程：流程实例状态置为已撤销
      *
      * @param instanceId 流程实例ID
      */
     void cancel(Long instanceId);
-
-    /**
-     * 撤销流程：根据业务类型和业务ID撤销进行中的流程
-     *
-     * @param businessType 业务类型
-     * @param businessId   业务ID
-     */
-    void cancel(String businessType, String businessId);
 
     /**
      * 查询某用户在某业务上的当前待办任务

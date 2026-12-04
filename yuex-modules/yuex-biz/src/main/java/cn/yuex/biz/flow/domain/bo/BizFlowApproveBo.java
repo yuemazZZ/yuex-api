@@ -1,6 +1,8 @@
 package cn.yuex.biz.flow.domain.bo;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.io.Serial;
@@ -34,6 +36,7 @@ public class BizFlowApproveBo implements Serializable {
     /**
      * 审批意见
      */
+    @Size(max = 1000, message = "审批意见长度不能超过1000")
     private String comment;
 
     /**
@@ -44,6 +47,7 @@ public class BizFlowApproveBo implements Serializable {
     /**
      * 审批拓展数据（审批时上传的图片/附件等）
      */
+    @Valid
     private List<BizFlowTaskExtBo> taskExts;
 
     /**

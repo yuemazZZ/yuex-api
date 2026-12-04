@@ -7,6 +7,7 @@ import cn.yuex.biz.flow.domain.vo.BizFlowTaskVo;
 import cn.yuex.biz.flow.mapper.BizFlowNodeMapper;
 import cn.yuex.biz.flow.mapper.BizFlowTaskMapper;
 import cn.yuex.biz.flow.service.IBizFlowTaskService;
+import cn.yuex.common.core.service.UserService;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
@@ -35,6 +36,7 @@ public class BizFlowTaskServiceImpl implements IBizFlowTaskService {
 
     private final BizFlowTaskMapper baseMapper;
     private final BizFlowNodeMapper nodeMapper;
+    private final UserService userService;
 
     /**
      * 分页查询流程任务（实例节点，承载待办/已办/审批链路）列表
@@ -72,17 +74,17 @@ public class BizFlowTaskServiceImpl implements IBizFlowTaskService {
     }
 
     private LambdaQueryWrapper<BizFlowTask> buildQueryWrapper(BizFlowTaskBo bo) {
-        Map<String, Object> params = bo.getParams();
         LambdaQueryWrapper<BizFlowTask> lqw = Wrappers.lambdaQuery();
-        lqw.orderByAsc(BizFlowTask::getTaskId);
+        lqw.orderByAsc(BizFlowTask::getNodeSort).orderByAsc(BizFlowTask::getTaskId);
         lqw.eq(bo.getInstanceId() != null, BizFlowTask::getInstanceId, bo.getInstanceId());
         lqw.eq(bo.getNodeId() != null, BizFlowTask::getNodeId, bo.getNodeId());
         lqw.eq(bo.getNodeSort() != null, BizFlowTask::getNodeSort, bo.getNodeSort());
         lqw.eq(bo.getAssigneeId() != null, BizFlowTask::getAssigneeId, bo.getAssigneeId());
-        // 处理人昵称模糊筛选
-        lqw.apply(StringUtils.isNotBlank(bo.getAssigneeNickName()),
-            "assignee_id IN (SELECT user_id FROM sys_user WHERE nick_name LIKE CONCAT('%', {0}, '%'))",
-            bo.getAssigneeNickName());
+        // 处理人昵称模糊筛选：走通用 UserService，不在 biz 模块直接写 sys_user 子查询
+        if (StringUtils.isNotBlank(bo.getAssigneeNickName())) {
+            List<Long> assigneeIds = userService.selectUserIdsByNickNameLike(bo.getAssigneeNickName());
+            lqw.in(BizFlowTask::getAssigneeId, assigneeIds.isEmpty() ? List.of(-1L) : assigneeIds);
+        }
         lqw.eq(StringUtils.isNotBlank(bo.getCandidateIds()), BizFlowTask::getCandidateIds, bo.getCandidateIds());
         lqw.eq(bo.getOriginalAssigneeId() != null, BizFlowTask::getOriginalAssigneeId, bo.getOriginalAssigneeId());
         lqw.eq(bo.getParentTaskId() != null, BizFlowTask::getParentTaskId, bo.getParentTaskId());

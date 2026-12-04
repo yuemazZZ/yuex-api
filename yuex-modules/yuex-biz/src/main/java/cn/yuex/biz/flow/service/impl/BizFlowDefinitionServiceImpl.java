@@ -7,6 +7,7 @@ import cn.yuex.biz.flow.domain.bo.BizFlowDefinitionBo;
 import cn.yuex.biz.flow.domain.bo.BizFlowNodeBo;
 import cn.yuex.biz.flow.domain.vo.BizFlowDefinitionVo;
 import cn.yuex.biz.flow.enums.ApproveMode;
+import cn.yuex.biz.flow.enums.ApproverType;
 import cn.yuex.biz.flow.enums.FlowNodeType;
 import cn.yuex.biz.flow.mapper.BizFlowDefinitionMapper;
 import cn.yuex.biz.flow.mapper.BizFlowInstanceMapper;
@@ -17,6 +18,7 @@ import cn.yuex.common.core.utils.MapstructUtils;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
+import com.baomidou.lock.annotation.Lock4j;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -111,7 +113,7 @@ public class BizFlowDefinitionServiceImpl implements IBizFlowDefinitionService {
         }
         BizFlowDefinition add = MapstructUtils.convert(bo, BizFlowDefinition.class);
         add.setVersion(1L);
-        validEntityBeforeSave(add);
+        add.setStatus(StringUtils.isBlank(add.getStatus()) ? "0" : add.getStatus());
         baseMapper.insert(add);
         insertNodes(add.getDefinitionId(), bo.getNodes());
         bo.setDefinitionId(add.getDefinitionId());
@@ -121,10 +123,13 @@ public class BizFlowDefinitionServiceImpl implements IBizFlowDefinitionService {
     /**
      * 新增流程定义版本（版本号自增 1，不校验 flowKey 重复）
      *
+     * <p>按 flowKey 加锁，避免并发「新增版本」算出相同版本号。</p>
+     *
      * @param bo 流程定义（含节点）
      * @return 新版本流程定义ID
      */
     @Override
+    @Lock4j(keys = {"#bo.flowKey"})
     @Transactional(rollbackFor = Exception.class)
     public Long createVersion(BizFlowDefinitionBo bo) {
         // 查询同 flowKey 的最大版本号
@@ -139,6 +144,10 @@ public class BizFlowDefinitionServiceImpl implements IBizFlowDefinitionService {
         BizFlowDefinition add = MapstructUtils.convert(bo, BizFlowDefinition.class);
         add.setDefinitionId(null);
         add.setVersion(latest.getVersion() + 1);
+        // 名称/标识未传时沿用上一版本，避免新版定义出现空字段
+        add.setFlowName(StringUtils.isBlank(add.getFlowName()) ? latest.getFlowName() : add.getFlowName());
+        add.setFlowKey(StringUtils.isBlank(add.getFlowKey()) ? latest.getFlowKey() : add.getFlowKey());
+        add.setStatus(StringUtils.isBlank(add.getStatus()) ? "0" : add.getStatus());
         baseMapper.insert(add);
         insertNodes(add.getDefinitionId(), bo.getNodes());
         return add.getDefinitionId();
@@ -161,6 +170,9 @@ public class BizFlowDefinitionServiceImpl implements IBizFlowDefinitionService {
 
     /**
      * 同时新增节点（审批节点 + 自动追加开始/结束节点，排序按顺序自动分配）
+     *
+     * <p>前端传的是「审批节点列表」，开始/结束由服务端生成；这里显式校验节点内容，
+     * 避免保存出「审批人为空/类型非法」的定义，直到发起时才暴露问题。</p>
      */
     private void insertNodes(Long definitionId, List<BizFlowNodeBo> nodes) {
         if (nodes == null || nodes.isEmpty()) {
@@ -174,15 +186,56 @@ public class BizFlowDefinitionServiceImpl implements IBizFlowDefinitionService {
         insertFixedNode(definitionId, FlowNodeType.START, "开始", 1L);
         // 2. 审批节点（排序从 2 递增，按前端传入顺序流转）
         long sort = 2L;
-        for (BizFlowNodeBo nodeBo : nodes) {
+        for (int i = 0; i < nodes.size(); i++) {
+            BizFlowNodeBo nodeBo = nodes.get(i);
+            validateApprovalNode(nodeBo, i + 1);
             BizFlowNode node = MapstructUtils.convert(nodeBo, BizFlowNode.class);
             node.setNodeId(null);
             node.setDefinitionId(definitionId);
+            node.setNodeType(FlowNodeType.APPROVAL.getCode());
             node.setNodeSort(sort++);
+            // 未配置审批方式时按单人处理，避免空值导致建链判定异常
+            if (StringUtils.isBlank(node.getApproveMode())) {
+                node.setApproveMode(ApproveMode.SINGLE.getCode());
+            }
+            if (StringUtils.isBlank(node.getPickAssignee())) {
+                node.setPickAssignee("0");
+            }
             nodeMapper.insert(node);
         }
         // 3. 结束节点（排序为最大审批节点 + 1）
         insertFixedNode(definitionId, FlowNodeType.END, "结束", sort);
+    }
+
+    /**
+     * 校验单个审批节点配置
+     *
+     * @param nodeBo 节点入参
+     * @param index  节点序号（从 1 开始，用于错误提示）
+     */
+    private void validateApprovalNode(BizFlowNodeBo nodeBo, int index) {
+        if (nodeBo == null) {
+            throw new ServiceException("第" + index + "个审批节点不能为空");
+        }
+        if (StringUtils.isBlank(nodeBo.getNodeName())) {
+            throw new ServiceException("第" + index + "个审批节点名称不能为空");
+        }
+        String approverType = nodeBo.getApproverType();
+        if (!ApproverType.USER.getCode().equals(approverType)
+            && !ApproverType.ROLE.getCode().equals(approverType)
+            && !ApproverType.EXPR.getCode().equals(approverType)) {
+            throw new ServiceException("第" + index + "个审批节点的审批人类型不合法");
+        }
+        if (StringUtils.isBlank(nodeBo.getApproverConfig())) {
+            throw new ServiceException("第" + index + "个审批节点的审批人配置不能为空");
+        }
+        String approveMode = nodeBo.getApproveMode();
+        if (StringUtils.isNotBlank(approveMode)
+            && !ApproveMode.SINGLE.getCode().equals(approveMode)
+            && !ApproveMode.ALL.getCode().equals(approveMode)
+            && !ApproveMode.ANY.getCode().equals(approveMode)) {
+            throw new ServiceException("第" + index + "个审批节点的审批方式不合法");
+        }
     }
 
     /**
@@ -207,23 +260,35 @@ public class BizFlowDefinitionServiceImpl implements IBizFlowDefinitionService {
     }
 
     /**
-     * 修改流程定义
+     * 修改流程定义（仅名称/状态/备注等主表字段；节点变更必须走「新增版本」）
      *
      * @param bo 流程定义
      * @return 是否修改成功
      */
     @Override
     public Boolean updateByBo(BizFlowDefinitionBo bo) {
+        BizFlowDefinition exist = baseMapper.selectById(bo.getDefinitionId());
+        if (exist == null) {
+            throw new ServiceException("流程定义不存在");
+        }
+        if (bo.getNodes() != null && !bo.getNodes().isEmpty()) {
+            throw new ServiceException("编辑流程定义不支持直接修改节点，请使用「新增版本」");
+        }
+        if (StringUtils.isNotBlank(bo.getStatus())
+            && !"0".equals(bo.getStatus()) && !"1".equals(bo.getStatus())) {
+            throw new ServiceException("流程定义状态不合法");
+        }
+        // flowKey 是业务引用的稳定标识：改成已被其它定义占用的标识会导致发起时串流程
+        if (StringUtils.isNotBlank(bo.getFlowKey()) && !bo.getFlowKey().equals(exist.getFlowKey())) {
+            Long count = baseMapper.selectCount(
+                Wrappers.<BizFlowDefinition>lambdaQuery()
+                    .eq(BizFlowDefinition::getFlowKey, bo.getFlowKey()));
+            if (count > 0) {
+                throw new ServiceException("流程标识已存在");
+            }
+        }
         BizFlowDefinition update = MapstructUtils.convert(bo, BizFlowDefinition.class);
-        validEntityBeforeSave(update);
         return baseMapper.updateById(update) > 0;
-    }
-
-    /**
-     * 保存前的数据校验
-     */
-    private void validEntityBeforeSave(BizFlowDefinition entity){
-        //TODO 做一些数据校验,如唯一约束
     }
 
     /**

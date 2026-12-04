@@ -7,7 +7,7 @@ import cn.yuex.biz.flow.domain.vo.BizFlowInstanceVo;
 import cn.yuex.biz.flow.mapper.BizFlowInstanceMapper;
 import cn.yuex.biz.flow.mapper.BizFlowNodeMapper;
 import cn.yuex.biz.flow.service.IBizFlowInstanceService;
-import cn.yuex.common.core.utils.MapstructUtils;
+import cn.yuex.common.core.service.UserService;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
@@ -19,7 +19,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +38,7 @@ public class BizFlowInstanceServiceImpl implements IBizFlowInstanceService {
 
     private final BizFlowInstanceMapper baseMapper;
     private final BizFlowNodeMapper nodeMapper;
+    private final UserService userService;
 
     /**
      * 查询流程实例
@@ -47,7 +47,7 @@ public class BizFlowInstanceServiceImpl implements IBizFlowInstanceService {
      * @return 流程实例
      */
     @Override
-    public BizFlowInstanceVo queryById(Long instanceId){
+    public BizFlowInstanceVo queryById(Long instanceId) {
         return baseMapper.selectVoById(instanceId);
     }
 
@@ -118,75 +118,32 @@ public class BizFlowInstanceServiceImpl implements IBizFlowInstanceService {
         });
     }
 
+    /**
+     * 构建列表查询条件
+     *
+     * @param bo 查询条件
+     * @return 查询条件
+     */
     private LambdaQueryWrapper<BizFlowInstance> buildQueryWrapper(BizFlowInstanceBo bo) {
-        Map<String, Object> params = bo.getParams();
         LambdaQueryWrapper<BizFlowInstance> lqw = Wrappers.lambdaQuery();
-        lqw.orderByAsc(BizFlowInstance::getInstanceId);
+        lqw.orderByDesc(BizFlowInstance::getStartTime);
         lqw.eq(bo.getDefinitionId() != null, BizFlowInstance::getDefinitionId, bo.getDefinitionId());
         lqw.eq(StringUtils.isNotBlank(bo.getBusinessType()), BizFlowInstance::getBusinessType, bo.getBusinessType());
         lqw.eq(StringUtils.isNotBlank(bo.getBusinessId()), BizFlowInstance::getBusinessId, bo.getBusinessId());
-        lqw.eq(StringUtils.isNotBlank(bo.getTitle()), BizFlowInstance::getTitle, bo.getTitle());
+        // 标题用模糊匹配：页面 placeholder 是「请输入流程标题」，等值匹配会让部分标题查不到
+        lqw.like(StringUtils.isNotBlank(bo.getTitle()), BizFlowInstance::getTitle, bo.getTitle());
         lqw.eq(bo.getInitiatorId() != null, BizFlowInstance::getInitiatorId, bo.getInitiatorId());
-        // 发起人昵称模糊筛选
-        lqw.apply(StringUtils.isNotBlank(bo.getInitiatorNickName()),
-            "initiator_id IN (SELECT user_id FROM sys_user WHERE nick_name LIKE CONCAT('%', {0}, '%'))",
-            bo.getInitiatorNickName());
+        // 发起人昵称模糊筛选：走通用 UserService，不在 biz 模块直接写 sys_user 子查询
+        if (StringUtils.isNotBlank(bo.getInitiatorNickName())) {
+            List<Long> initiatorIds = userService.selectUserIdsByNickNameLike(bo.getInitiatorNickName());
+            lqw.in(BizFlowInstance::getInitiatorId, initiatorIds.isEmpty() ? List.of(-1L) : initiatorIds);
+        }
         lqw.eq(StringUtils.isNotBlank(bo.getStatus()), BizFlowInstance::getStatus, bo.getStatus());
         lqw.eq(StringUtils.isNotBlank(bo.getCurrentNodeIds()), BizFlowInstance::getCurrentNodeIds, bo.getCurrentNodeIds());
         lqw.eq(bo.getStartTime() != null, BizFlowInstance::getStartTime, bo.getStartTime());
-        lqw.eq(bo.getEndTime() != null, BizFlowInstance::getEndTime, bo.getEndTime());
+        // 发起时间范围（beginTime/endTime 作用于 start_time，前端实例页的时间筛选）
+        lqw.ge(bo.getBeginTime() != null, BizFlowInstance::getStartTime, bo.getBeginTime());
+        lqw.le(bo.getEndTime() != null, BizFlowInstance::getStartTime, bo.getEndTime());
         return lqw;
-    }
-
-    /**
-     * 新增流程实例
-     *
-     * @param bo 流程实例
-     * @return 是否新增成功
-     */
-    @Override
-    public Boolean insertByBo(BizFlowInstanceBo bo) {
-        BizFlowInstance add = MapstructUtils.convert(bo, BizFlowInstance.class);
-        validEntityBeforeSave(add);
-        boolean flag = baseMapper.insert(add) > 0;
-        if (flag) {
-            bo.setInstanceId(add.getInstanceId());
-        }
-        return flag;
-    }
-
-    /**
-     * 修改流程实例
-     *
-     * @param bo 流程实例
-     * @return 是否修改成功
-     */
-    @Override
-    public Boolean updateByBo(BizFlowInstanceBo bo) {
-        BizFlowInstance update = MapstructUtils.convert(bo, BizFlowInstance.class);
-        validEntityBeforeSave(update);
-        return baseMapper.updateById(update) > 0;
-    }
-
-    /**
-     * 保存前的数据校验
-     */
-    private void validEntityBeforeSave(BizFlowInstance entity){
-        //TODO 做一些数据校验,如唯一约束
-    }
-
-    /**
-     * 校验并批量删除流程实例信息
-     *
-     * @param ids     待删除的主键集合
-     * @param isValid 是否进行有效性校验
-     * @return 是否删除成功
-     */
-    @Override
-    public Boolean deleteWithValidByIds(Collection<Long> ids, Boolean isValid) {
-        if(isValid){
-            //TODO 做一些业务上的校验,判断是否需要校验
-        }
-        return baseMapper.deleteByIds(ids) > 0;
     }
 }

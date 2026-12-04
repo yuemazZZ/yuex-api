@@ -98,6 +98,14 @@ public interface UserService {
     List<UserDTO> selectUsersByNickNames(Collection<String> nickNames);
 
     /**
+     * 按昵称模糊查询用户ID（列表筛选场景，跨模块使用，避免业务模块直接写 sys_user 子查询）
+     *
+     * @param nickName 昵称关键字
+     * @return 命中的用户ID列表（入参为空时返回空列表）
+     */
+    List<Long> selectUserIdsByNickNameLike(String nickName);
+
+    /**
      * 通过岗位ID查询用户
      *
      * @param postIds 岗位ids

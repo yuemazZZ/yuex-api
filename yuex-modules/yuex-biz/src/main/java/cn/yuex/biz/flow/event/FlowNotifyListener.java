@@ -1,5 +1,6 @@
 package cn.yuex.biz.flow.event;
 
+import cn.hutool.core.bean.BeanUtil;
 import cn.yuex.biz.flow.constant.FlowNotifyConstants;
 import cn.yuex.biz.flow.domain.BizFlowInstance;
 import cn.yuex.biz.flow.domain.BizFlowTask;
@@ -7,7 +8,12 @@ import cn.yuex.biz.flow.enums.FlowBusinessType;
 import cn.yuex.biz.flow.enums.FlowInstanceStatus;
 import cn.yuex.biz.mq.producer.BizMessageProducer;
 import cn.yuex.common.core.enums.MessageType;
+import cn.yuex.common.core.utils.StringUtils;
+import cn.yuex.common.sse.dto.SseMessageDto;
+import cn.yuex.common.sse.utils.SseMessageUtils;
 import cn.yuex.system.domain.SysMessage;
+import cn.yuex.system.domain.bo.SysMessageBo;
+import cn.yuex.system.service.ISysMessageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,6 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.util.List;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
@@ -27,8 +34,9 @@ import java.util.concurrent.RejectedExecutionException;
  *   <li>{@link FlowStatusEvent} → 「审批通过 / 驳回」回告流程发起人</li>
  * </ul>
  *
- * <p>消息统一走 {@code BizMessageProducer}（MQ 异步），由消费侧落库 {@code sys_message} 并推送 SSE，
- * 本监听器不直接写库，以免通知的失败牵连审批事务。</p>
+ * <p>消息优先走 {@code BizMessageProducer}（MQ 异步）：由消费侧落库 {@code sys_message} 并推送 SSE，
+ * 本监听器不直接写库，以免通知的失败牵连审批事务。MQ 关闭（{@code mq.enabled=false}）时
+ * 降级为直接调用 {@code ISysMessageService.insertByBo} 落库 + SSE 推送，保证生产环境通知不静默失效。</p>
  *
  * <p><b>为什么用 AFTER_COMMIT</b>：通知是**不能回滚的副作用**。若在事务提交前把消息投出去，
  * 消费者可能先落了站内信、而后业务事务回滚，于是留下一条指向不存在待办的消息。</p>
@@ -66,6 +74,11 @@ public class FlowNotifyListener {
      * 声明成必需依赖会导致启动失败，故此处用 {@link ObjectProvider} 按需取用。</p>
      */
     private final ObjectProvider<BizMessageProducer> messageProducerProvider;
+
+    /**
+     * 站内信落库服务（MQ 关闭时的降级通道）
+     */
+    private final ObjectProvider<ISysMessageService> messageServiceProvider;
 
     /**
      * 通知执行器
@@ -113,13 +126,6 @@ public class FlowNotifyListener {
      * @param event 待办任务创建事件
      */
     private void doNotifyTaskCreated(FlowTaskCreatedEvent event) {
-        BizMessageProducer producer = messageProducerProvider.getIfAvailable();
-        if (producer == null) {
-            // 提到 warn：prod 的 logging.level 是 warn，用 info 会连「通知没发出去」这件事都看不到
-            log.warn("MQ 未启用（mq.enabled=false），跳过待办通知：instanceId={}, nodeName={}",
-                event.getInstanceId(), event.getNodeName());
-            return;
-        }
         BizFlowInstance instance = event.getInstance();
         Long initiatorId = instance.getInitiatorId();
         Long operatorId = event.getOperatorId();
@@ -142,7 +148,7 @@ public class FlowNotifyListener {
                 instance.getTitle(), event.getNodeName()));
             message.setFlowTaskId(task.getTaskId());
             message.setPcUrl(FlowNotifyConstants.FLOW_TODO_URL);
-                sendQuietly(producer, message);
+            deliver(message);
         }
     }
 
@@ -162,12 +168,6 @@ public class FlowNotifyListener {
         if (initiatorId == null || initiatorId.equals(event.getOperatorId())) {
             return;
         }
-        BizMessageProducer producer = messageProducerProvider.getIfAvailable();
-        if (producer == null) {
-            log.warn("MQ 未启用（mq.enabled=false），跳过审批结果回告：instanceId={}, status={}",
-                event.getInstanceId(), status.getCode());
-            return;
-        }
         SysMessage message = newFlowMessage(instance);
         message.setReceiveUserId(initiatorId);
         message.setPcUrl(FlowNotifyConstants.FLOW_INITIATED_URL);
@@ -178,7 +178,7 @@ public class FlowNotifyListener {
             message.setTitle("【审批驳回】" + instance.getTitle());
             message.setContent(String.format("您发起的「%s」已被驳回，请修改后重新发起。", instance.getTitle()));
         }
-        sendQuietly(producer, message);
+        deliver(message);
     }
 
     /**
@@ -239,20 +239,47 @@ public class FlowNotifyListener {
     }
 
     /**
-     * 发送通知，失败只记日志不抛出
+     * 投递通知：MQ 可用时走 MQ（异步落库 + SSE），MQ 关闭时降级为直接落库 + SSE
      *
      * <p>通知是审批流程的附属动作，且本方法运行在事务**提交之后**，此时抛异常既回滚不了业务、
      * 又会让审批接口以失败告终，故有意吞掉发送异常并记完整错误日志
-     * （对 CLAUDE.md「禁止吞异常」的一处故意豁免：消费侧另有重试与死信队列兜底）。</p>
+     * （对 CLAUDE.md「禁止吞异常」的一处故意豁免）。</p>
      *
-     * @param producer 消息生产者
-     * @param message  待发送的站内信
+     * <p>降级通道存在的原因：默认配置下 {@code mq.enabled=false}，若只依赖 MQ，
+     * 生产环境会静默丢掉全部待办提醒与审批结果回告；降级后站内信仍能落库并由首页/消息中心看到。</p>
+     *
+     * @param message 待发送的站内信
      */
-    private void sendQuietly(BizMessageProducer producer, SysMessage message) {
+    private void deliver(SysMessage message) {
+        BizMessageProducer producer = messageProducerProvider.getIfAvailable();
+        if (producer != null) {
+            try {
+                producer.send(message);
+            } catch (Exception e) {
+                log.error("流程通知发送失败：receiveUserId={}, title={}", message.getReceiveUserId(), message.getTitle(), e);
+            }
+            return;
+        }
+        // MQ 关闭：直接落库 + SSE 推送（与 BizMessageConsumer 的处理口径一致，但同步执行）
         try {
-            producer.send(message);
+            ISysMessageService messageService = messageServiceProvider.getIfAvailable();
+            if (messageService == null) {
+                log.warn("消息服务不可用，流程通知丢弃：receiveUserId={}, title={}",
+                    message.getReceiveUserId(), message.getTitle());
+                return;
+            }
+            messageService.insertByBo(BeanUtil.copyProperties(message, SysMessageBo.class));
+            Long receiveUserId = message.getReceiveUserId();
+            if (receiveUserId != null && StringUtils.isNotBlank(message.getContent())) {
+                SseMessageDto sseMessage = new SseMessageDto();
+                sseMessage.setMessage(message.getContent());
+                sseMessage.setUserIds(List.of(receiveUserId));
+                SseMessageUtils.publishMessage(sseMessage);
+            }
+            log.info("MQ 未启用，流程通知已降级落库：receiveUserId={}, title={}",
+                receiveUserId, message.getTitle());
         } catch (Exception e) {
-            log.error("流程通知发送失败：receiveUserId={}, title={}", message.getReceiveUserId(), message.getTitle(), e);
+            log.error("流程通知降级落库失败：receiveUserId={}, title={}", message.getReceiveUserId(), message.getTitle(), e);
         }
     }
 

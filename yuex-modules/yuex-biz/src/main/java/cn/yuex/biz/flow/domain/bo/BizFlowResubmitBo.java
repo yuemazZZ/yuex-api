@@ -1,6 +1,7 @@
 package cn.yuex.biz.flow.domain.bo;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.io.Serial;
@@ -33,6 +34,7 @@ public class BizFlowResubmitBo implements Serializable {
     /**
      * 流程标题（重新提交时可选覆盖）
      */
+    @Size(max = 200, message = "流程标题长度不能超过200")
     private String title;
 
     /**

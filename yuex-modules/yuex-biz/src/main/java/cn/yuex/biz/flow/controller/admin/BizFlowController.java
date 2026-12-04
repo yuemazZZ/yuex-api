@@ -15,6 +15,7 @@ import cn.yuex.biz.flow.domain.vo.NextApproverVo;
 import cn.yuex.biz.flow.service.BizFlowService;
 import cn.yuex.biz.flow.service.IBizFlowTaskExtService;
 import cn.yuex.common.core.domain.R;
+import cn.yuex.common.core.exception.ServiceException;
 import cn.yuex.common.idempotent.annotation.RepeatSubmit;
 import cn.yuex.common.log.annotation.Log;
 import cn.yuex.common.log.enums.BusinessType;
@@ -102,7 +103,24 @@ public class BizFlowController {
     @RepeatSubmit()
     @PostMapping("/resubmit")
     public R<Void> resubmit(@Validated @RequestBody BizFlowResubmitBo bo) {
+        // 发起人只能由服务端内部指定；HTTP 调用一律按当前登录人，避免伪造发起人
+        // （管理员代重走由服务层按权限判定，且保持原发起人不变）
+        bo.setInitiatorId(null);
         bizFlowService.resubmit(bo);
+        return R.ok();
+    }
+
+    /**
+     * 重新审批（业务数据在流程通过后变更，复用原实例重走一轮）
+     */
+    @SaCheckLogin
+    @Log(title = "重新审批流程", businessType = BusinessType.UPDATE)
+    @RepeatSubmit()
+    @PostMapping("/reApprove")
+    public R<Void> reApprove(@Validated @RequestBody BizFlowResubmitBo bo) {
+        // 同上：HTTP 调用不允许指定发起人
+        bo.setInitiatorId(null);
+        bizFlowService.reApprove(bo);
         return R.ok();
     }
 
@@ -166,6 +184,8 @@ public class BizFlowController {
     @SaCheckLogin
     @GetMapping("/taskExt/instance/{instanceId}")
     public R<List<BizFlowTaskExtVo>> taskExtByInstance(@PathVariable Long instanceId) {
+        // 附件/图片可能含业务敏感信息，与链路同口径做对象级鉴权
+        bizFlowService.checkInstanceReadable(instanceId);
         return R.ok(bizFlowTaskExtService.listByInstanceId(instanceId));
     }
 
@@ -175,7 +195,12 @@ public class BizFlowController {
     @SaCheckLogin
     @GetMapping("/taskExt/business/{businessType}/{businessId}")
     public R<List<BizFlowTaskExtVo>> taskExtByBusiness(@PathVariable String businessType, @PathVariable String businessId) {
-        return R.ok(bizFlowTaskExtService.listByBusiness(businessType, businessId));
+        Long instanceId = bizFlowService.queryInstanceId(businessType, businessId);
+        if (instanceId == null) {
+            return R.ok(List.of());
+        }
+        bizFlowService.checkInstanceReadable(instanceId);
+        return R.ok(bizFlowTaskExtService.listByInstanceId(instanceId));
     }
 
     /**
@@ -192,13 +217,20 @@ public class BizFlowController {
 
     /**
      * 撤销流程（按业务类型和业务ID）
+     *
+     * <p>先定位实例再按实例撤销：撤销动作统一以 instanceId 为锁键，避免两套锁键互不排斥导致
+     * 与审批并发时的丢失更新（撤销后被覆盖回进行中）。</p>
      */
     @SaCheckLogin
     @Log(title = "撤销流程", businessType = BusinessType.UPDATE)
     @RepeatSubmit()
     @PostMapping("/cancel/{businessType}/{businessId}")
     public R<Void> cancel(@PathVariable String businessType, @PathVariable String businessId) {
-        bizFlowService.cancel(businessType, businessId);
+        Long instanceId = bizFlowService.queryInstanceId(businessType, businessId);
+        if (instanceId == null) {
+            throw new ServiceException("未找到进行中的流程");
+        }
+        bizFlowService.cancel(instanceId);
         return R.ok();
     }
 

@@ -8,6 +8,7 @@ import io.github.linpeilie.annotations.AutoMapper;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import java.util.Date;
 
@@ -76,9 +77,15 @@ public class BizFlowInstanceBo extends BaseEntity {
     private Date startTime;
 
     /**
-     * 结束时间
+     * 发起时间范围起（列表筛选用，作用于 start_time）
      */
-    private Date endTime;
+    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private Date beginTime;
 
+    /**
+     * 发起时间范围止（列表筛选用，作用于 start_time）
+     */
+    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private Date endTime;
 
 }

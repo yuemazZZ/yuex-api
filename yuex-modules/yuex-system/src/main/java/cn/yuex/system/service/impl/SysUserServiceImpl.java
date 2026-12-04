@@ -842,6 +842,19 @@ public class SysUserServiceImpl implements ISysUserService, UserService {
         return BeanUtil.copyToList(list, UserDTO.class);
     }
 
+    @Override
+    public List<Long> selectUserIdsByNickNameLike(String nickName) {
+        if (StringUtils.isBlank(nickName)) {
+            return List.of();
+        }
+        return baseMapper.selectList(new LambdaQueryWrapper<SysUser>()
+                .select(SysUser::getUserId)
+                .like(SysUser::getNickName, nickName))
+            .stream()
+            .map(SysUser::getUserId)
+            .toList();
+    }
+
     /**
      * 通过岗位ID查询用户
      *

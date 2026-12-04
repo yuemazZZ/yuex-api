@@ -6,6 +6,8 @@ import cn.yuex.common.mybatis.core.mapper.BaseMapperPlus;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.Date;
+
 /**
  * 流程实例Mapper接口
  *
@@ -27,6 +29,10 @@ public interface BizFlowInstanceMapper extends BaseMapperPlus<BizFlowInstance, B
      * @param page           分页参数
      * @param userId         当前用户ID
      * @param businessType   业务类型（可空，空则不限）
+     * @param title          流程标题（可空，模糊匹配）
+     * @param status         实例状态（可空，空则不限）
+     * @param beginTime      发起时间范围起（可空）
+     * @param endTime        发起时间范围止（可空）
      * @param submitAction   「发起」的动作码（传 {@code HistoryAction.SUBMIT.getCode()}，不写死在 XML 里，免得枚举改了 SQL 不跟着改）
      * @param resubmitAction 「重新提交」的动作码（传 {@code HistoryAction.RESUBMIT.getCode()}）
      * @return 我的发起分页列表
@@ -34,6 +40,10 @@ public interface BizFlowInstanceMapper extends BaseMapperPlus<BizFlowInstance, B
     Page<BizFlowInstanceVo> selectInitiatedPage(@Param("page") Page<BizFlowInstanceVo> page,
                                                 @Param("userId") Long userId,
                                                 @Param("businessType") String businessType,
+                                                @Param("title") String title,
+                                                @Param("status") String status,
+                                                @Param("beginTime") Date beginTime,
+                                                @Param("endTime") Date endTime,
                                                 @Param("submitAction") String submitAction,
                                                 @Param("resubmitAction") String resubmitAction);
 

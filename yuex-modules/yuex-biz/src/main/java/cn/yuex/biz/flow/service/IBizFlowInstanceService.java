@@ -5,11 +5,12 @@ import cn.yuex.biz.flow.domain.vo.BizFlowInstanceVo;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
 
-import java.util.Collection;
 import java.util.List;
 
 /**
  * 流程实例Service接口
+ *
+ * <p>实例由引擎驱动（发起/审批/驳回/重走/撤销），管理端只提供查询与导出，不提供增改删。</p>
  *
  * @author yuex
  * @date 2026-09-07
@@ -40,29 +41,4 @@ public interface IBizFlowInstanceService {
      * @return 流程实例列表
      */
     List<BizFlowInstanceVo> queryList(BizFlowInstanceBo bo);
-
-    /**
-     * 新增流程实例
-     *
-     * @param bo 流程实例
-     * @return 是否新增成功
-     */
-    Boolean insertByBo(BizFlowInstanceBo bo);
-
-    /**
-     * 修改流程实例
-     *
-     * @param bo 流程实例
-     * @return 是否修改成功
-     */
-    Boolean updateByBo(BizFlowInstanceBo bo);
-
-    /**
-     * 校验并批量删除流程实例信息
-     *
-     * @param ids     待删除的主键集合
-     * @param isValid 是否进行有效性校验
-     * @return 是否删除成功
-     */
-    Boolean deleteWithValidByIds(Collection<Long> ids, Boolean isValid);
 }
