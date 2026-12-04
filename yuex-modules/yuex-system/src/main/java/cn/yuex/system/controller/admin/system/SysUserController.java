@@ -318,21 +318,20 @@ public class SysUserController extends BaseController {
     }
 
     /**
-     * 获取部门下的用户信息（负责人候选人下拉）
+     * 获取可选用户清单（部门负责人等下拉候选，全部本企业用户，默认取前 50 条）
      *
-     * <p>默认只取前 50 条，输入关键字再按昵称 / 手机号模糊查（纯数字按手机号，其余按昵称）；
+     * <p>不再按部门限制：部门负责人可以是任意本企业用户，新增部门（部门尚不存在）时也能选；
+     * 输入关键字按昵称 / 手机号模糊查（纯数字按手机号，其余按昵称）。
      * {@code userId} 用于回显已选负责人 —— 默认批次里可能没有他，不带回的话下拉只显示一个裸 ID。</p>
      *
-     * @param deptId  部门ID
      * @param keyword 昵称 / 手机号模糊关键字，为空不过滤
      * @param userId  已选用户ID，非空时一并带回
      */
     @SaCheckPermission("system:user:list")
-    @GetMapping("/list/dept/{deptId}")
-    public R<List<SysUserVo>> listByDept(@PathVariable @NotNull Long deptId,
-                                         @RequestParam(required = false) String keyword,
-                                         @RequestParam(required = false) Long userId) {
-        return R.ok(userService.selectUserListByDept(deptId, keyword, userId));
+    @GetMapping("/list/selectable")
+    public R<List<SysUserVo>> listSelectable(@RequestParam(required = false) String keyword,
+                                             @RequestParam(required = false) Long userId) {
+        return R.ok(userService.selectSelectableUserList(keyword, userId));
     }
 
     /**

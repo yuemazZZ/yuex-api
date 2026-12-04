@@ -233,12 +233,13 @@ public interface ISysUserService {
     boolean isPhoneOccupied(String phonenumber, Long excludeUserId);
 
     /**
-     * 通过部门id查询当前部门及所有下级部门的用户（下拉候选，最多 50 条）
+     * 查询可选用户清单（部门负责人等下拉候选，全部本企业用户，最多 50 条）
      *
-     * @param deptId  部门id
+     * <p>不再按部门限制：部门负责人的候选人可以是任意本企业用户，新增部门（部门尚不存在）时也能选。</p>
+     *
      * @param keyword 昵称 / 手机号模糊关键字（纯数字按手机号查，其余按昵称查），为空不过滤
-     * @param userId  已选用户ID，非空时一并带回（默认批次里可能没有他）
+     * @param userId  已选用户ID，非空时一并带回（默认批次里可能没有他，不带回下拉只显示裸 ID）
      * @return 结果
      */
-    List<SysUserVo> selectUserListByDept(Long deptId, String keyword, Long userId);
+    List<SysUserVo> selectSelectableUserList(String keyword, Long userId);
 }

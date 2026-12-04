@@ -641,25 +641,26 @@ public class SysUserServiceImpl implements ISysUserService, UserService {
     }
 
     /**
-     * 通过部门id查询当前部门及所有下级部门的用户（下拉候选，最多 50 条）
+     * 查询可选用户清单（部门负责人等下拉候选，全部本企业用户，最多 50 条）
      *
-     * <p>部门负责人的候选人也从这里取（「部门及以下」，不限本级），故按 {@code ancestors}
-     * 连子树一起查，与列表页按部门树筛选同一口径。关键字搜索只是个下拉候选，最多 50 条，
-     * 用户继续输入即可缩小范围；没有关键字时就是本部门及以下的默认清单，不按 {@code userId} 收窄
-     * —— 否则修改部门时下拉里只剩当前负责人一个人。{@code userId} 只在有关键字时把已选的人带回，
+     * <p>候选人不再按部门限制（原来只取本部门及以下）：部门负责人可以是任意本企业用户，
+     * 且新增部门时部门尚不存在、没有下属部门可筛，也能正常选人。</p>
+     *
+     * <p>关键字搜索只是个下拉候选，最多 50 条，用户继续输入即可缩小范围；没有关键字时就是默认清单，
+     * 不按 {@code userId} 收窄 —— 否则下拉里只剩当前负责人一个人。{@code userId} 只在有关键字时把已选的人带回，
      * 换关键字时回显不会掉。</p>
      *
-     * @param deptId  部门ID
      * @param keyword 昵称 / 手机号模糊关键字（纯数字按手机号查），为空返回默认清单
      * @param userId  已选用户ID，非空时一并带回（仅关键字分支生效）
      * @return 用户信息集合信息
      */
     @Override
-    public List<SysUserVo> selectUserListByDept(Long deptId, String keyword, Long userId) {
+    public List<SysUserVo> selectSelectableUserList(String keyword, Long userId) {
         LambdaQueryWrapper<SysUser> lqw = Wrappers.lambdaQuery();
-        lqw.in(SysUser::getDeptId, deptMapper.selectDeptAndChildById(deptId));
-        // 只列本企业用户：非本企业类型账号（如业务方账号）挂在业务侧部门下，不能出现在部门负责人候选人里
+        // 只列本企业用户：非本企业类型账号（如业务方账号）不能出现在部门负责人候选人里
         lqw.eq(SysUser::getUserType, UserType.SYS_USER.getUserType());
+        // 只列正常状态用户，停用账号不适合当负责人
+        lqw.eq(SysUser::getStatus, SystemConstants.NORMAL);
         if (StringUtils.isNotBlank(keyword)) {
             // 纯数字按手机号查，其余按昵称查（同「组织人」筛选项的口径）—— 昵称与手机号都是 like，
             // 同一个词两个条件一起传等于要求两者都命中，故按输入形态二选一，不写 or
