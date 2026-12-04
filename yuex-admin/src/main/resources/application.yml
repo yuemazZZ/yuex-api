@@ -197,6 +197,8 @@ springdoc:
       packages-to-scan: cn.yuex.generator
     - group: 5.业务模块
       packages-to-scan: cn.yuex.biz
+    - group: 6.AI模块
+      packages-to-scan: cn.yuex.ai
 
 # 防止XSS攻击
 xss:

@@ -15,6 +15,7 @@
         <module>yuex-job</module>
         <module>yuex-system</module>
         <module>yuex-biz</module>
+        <module>yuex-ai</module>
     </modules>
 
     <artifactId>yuex-modules</artifactId>

@@ -17,9 +17,14 @@
 ```
 yuex-admin/          # 🚀 启动模块（端口 8899）
 yuex-common/         # 📦 24 个公共子模块（core/enums/exception/utils/constant/...）
-yuex-modules/        # 🧩 业务模块（system/biz/job/generator/demo）
+yuex-modules/        # 🧩 业务模块（system/biz/job/generator/demo/ai）
 yuex-extend/         # 🔌 扩展服务（monitor-admin/snailjob-server）
-script/              # 🛠 运维脚本 + SQL
+docs/                # 📄 模块梳理/审计/接入记录（如 docs/flow-module-2026-12-04.md）
+script/
+  ├── bin/           # 启停脚本
+  ├── docker/        # Docker Compose
+  ├── sql/           # 主库安装/增量 SQL（只放主库脚本）
+  └── demo/          # 演示数据 SQL（独立于主库，勿在生产执行）
 ```
 
 ---
@@ -142,8 +147,9 @@ public enum UserStatus {
 | 新增表 | 写在增量脚本中，通过 `CREATE TABLE` 建立；业务表以 `biz_` 开头（见规则 7） |
 | 新增字典类型 / 字典数据 | 写在增量脚本中，`INSERT` 对应 `sys_dict_type` / `sys_dict_data` |
 | 增量脚本位置与命名 | 放在 `script/sql/` 下，文件名与文件头注释均**标注日期时间**（如 `20260912_add_xxx.sql`）；ISO 日期文件名天然按字典序排列，可按 `20*.sql` 顺序执行 |
+| 演示数据 | **不得**写进 `script/sql/`；统一放 `script/demo/`，文件名 `YYYYMMDD_xxx_demo.sql`，脚本需可重复执行、只覆盖自身演示数据，并在文件头标注「勿在生产执行」。演示附件素材放前端 `plus-ui/public/demo/` |
 | INSERT 写法 | 必须带**显式列名**：`insert into t (a, b) values (...)`；禁止位置式写法（列序变动会静默错位） |
-| 主键取值 | 紧随全量安装脚本现有最大值递增，避免冲突 |
+| 主键取值 | 紧随全量安装脚本现有最大值递增，避免冲突；演示数据用独立高段 ID，避免与业务/雪花 ID 冲突 |
 
 > 含义：全量安装脚本保持基线不变，所有演进通过带时间戳的增量脚本完成；存量库需手动执行对应增量脚本才会生效。
 
@@ -180,6 +186,25 @@ public enum UserStatus {
 ```
 
 理由：规则「复杂 SQL 写 XML」要求复杂 SQL 写进 XML，先有文件占位，写第一条自定义 SQL 时不必现找目录、现起名、现对 namespace；文件与表一一对应后，查「这张表有没有自定义 SQL」不用满仓库搜。空壳不影响启动（`mapperLocations: classpath*:mapper/**/*Mapper.xml` 扫到空文件不报错）。
+
+### 10. 审批流模块约定
+
+审批流（`cn.yuex.biz.flow`）是通用引擎，**不要为单个业务改引擎内部规则**，业务接入走扩展点：
+
+| 事项 | 规则 |
+|------|------|
+| 运行态入口 | 发起/同意/驳回/转办/重提/撤销统一走 `BizFlowService`（`BizFlowServiceImpl`），业务侧不要直接更新 `biz_flow_*` 表 |
+| 对象级鉴权 | `approve/reject/transfer` 必须是任务处理人；`chain/taskExt` 只对发起人/链路参与人/流程管理员开放；`rejectTargets` 仅当前待办处理人可查。新增接口必须做同类校验 |
+| 接口权限 | 审批动作按「任务归属」判权，不挂 `@SaCheckPermission`；管理端定义/实例/导出按 `flow:*` 权限点控制。两类不要混用 |
+| 审批方式 | `single`/`any`：一人通过后同节点其余待办置「已跳过」；`all`：必须全部通过。改任务生成/清理逻辑要同步前端链路展示 |
+| 审批人配置 | `approver_type=user/role` 的 ID 数组以**字符串**形式存 JSON（雪花 ID 防 JS 精度截断）；`pickApprover_*` 是引擎保留变量前缀，客户端传入一律剥掉 |
+| 业务接入 | 新业务实现 `FlowStatusListener` 状态回写 + `FlowApproveValidator`（如需逐条校验），在 `FlowBusinessType` 增加枚举；不要直接改引擎表 |
+| 流程通知 | `FlowNotifyListener` 在 MQ 关闭或发送失败时降级落库 `sys_message` + SSE，不要改回「必须 MQ」；生产需确认 broker 可达 |
+| 演示数据 | 放 `script/demo/`（见规则 6）；流程演示附件素材放前端 `plus-ui/public/demo/` |
+| 客户端（App） | 目前 `/flow/**` 仅管理端，`app_user` 不能访问；如要移动审批需新增 `App*FlowController` + `/client/flow/**`，禁止复用 `currentUserIdOrDefault` 的超管兜底 |
+| 前端链路 | 管理端链路用 `FlowChain` 组件：折叠态只展示审批人/状态/用时，点击节点查看审批意见与 `task_ext`（text/image/file/json）；流程定义页不传 `instanceId` 时保持纯展示 |
+
+详细梳理、已修问题与业务接入清单见 `docs/flow-module-2026-12-04.md`。
 
 ---
 
@@ -253,12 +278,18 @@ Mapper      →  extends BaseMapperPlus<Entity, Vo>，使用 selectVo* 系列方
 # 后端启动（需要先启动 Redis、MySQL）
 mvn spring-boot:run -pl yuex-admin
 
+# 仅编译校验（改完代码先跑，当前最快的回归手段）
+mvn -pl yuex-admin -am -DskipTests compile
+mvn -pl yuex-modules/yuex-biz -am -DskipTests compile
+
 # 跳过测试打包
 mvn clean package -DskipTests
 
-# 运行测试
+# 运行测试（当前仅 yuex-admin 下 4 个示例单测，业务模块无测试）
 mvn test
 ```
+
+> ⚠️ 当前测试覆盖几乎为零：`yuex-system` / `yuex-biz` 没有单测，流程模块也没有集成测试。改流程、权限、MQ、SQL 时除编译外，必须按 `docs/flow-module-2026-12-04.md` 的验收步骤做手工/接口回归；后续补测试的优先级见 README「项目现状与优化建议」。
 
 ---
 
@@ -267,13 +298,16 @@ mvn test
 1. **理解需求** → 确定改动范围和涉及的模块
 2. **检查已有轮子** → 搜索 `yuex-common-core`、`README.md` 确认无重复
 3. **编写代码** → 遵循命名、注释、分层规范
-4. **更新 README** → 如有新增枚举/常量/工具方法/异常/注解，同步更新 README 对应表格
-5. **自测** → 确保不影响已有功能
+4. **更新 README** → 如有新增枚举/常量/工具方法/异常/注解，同步更新 README 对应表格；流程行为变更同步 `docs/flow-module-2026-12-04.md` 与 README「流程引擎行为约定」
+5. **自测** → 至少执行 `mvn -pl yuex-admin -am -DskipTests compile`；涉及流程/权限/MQ 时按验收步骤做接口回归
+6. **演示数据** → 只放 `script/demo/`，不要混进主库 SQL；提交前确认脚本可重复执行
 
 ---
 
 ## 参考
 
-- **项目 README**: `README.md`（后端开发手册）
+- **项目 README**: `README.md`（后端开发手册 + 项目现状与优化建议）
+- **流程模块梳理/修复记录**: `docs/flow-module-2026-12-04.md`
+- **AI 智能客服模块说明**: `docs/ai-module-2026-12-04.md`（对话流程、RAG 打分、参数、安全、扩展方向）
 - **上游项目**: [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)
 - **`.editorconfig`**: 格式化基准配置

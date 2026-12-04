@@ -19,6 +19,7 @@
   - [模块间数据访问规则](#模块间数据访问规则)
   - [用户端接口路径规则](#用户端接口路径规则)
   - [多端用户类型隔离](#多端用户类型隔离)
+  - [AI 智能客服（yuex-ai）](#ai-智能客服yuex-ai)
   - [数据库表规范](#数据库表规范)
   - [注解速查表](#注解速查表)
   - [AOP 切面](#aop-切面)
@@ -31,6 +32,7 @@
 - [部署运维](#部署运维)
 - [内置功能清单](#内置功能清单)
 - [关键设计模式](#关键设计模式)
+- [项目现状与优化建议](#项目现状与优化建议2026-12-04)
 
 ---
 
@@ -73,6 +75,7 @@ YueX-api/
 ├── yuex-modules/               # 🧩 业务模块
 │   ├── yuex-system/            # 核心系统 (用户/角色/菜单/部门/字典/参数/通知/岗位)
 │   ├── yuex-biz/               # 业务模块 (审批流)
+│   ├── yuex-ai/                # AI 智能客服 (大模型对话 + 知识库检索)
 │   ├── yuex-job/               # 定时任务管理
 │   ├── yuex-generator/         # 代码生成器
 │   └── yuex-demo/              # 功能演示示例
@@ -81,10 +84,13 @@ YueX-api/
 │   ├── yuex-monitor-admin/     # Spring Boot Admin 监控 (端口 8010)
 │   └── yuex-snailjob-server/   # SnailJob 调度中心 (端口 8020/17999)
 │
+├── docs/                       # 📄 模块梳理 / 审计 / 接入记录（如流程模块）
+│
 └── script/                     # 🛠 运维脚本
     ├── bin/                    # 启停脚本 (ry.sh / ry.bat)
+    ├── demo/                   # 演示数据 SQL（独立于主库，勿在生产执行）
     ├── docker/                 # Docker Compose 全套部署
-    └── sql/                    # 数据库初始化 SQL (MySQL)
+    └── sql/                    # 主库安装 / 增量 SQL (MySQL)
 ```
 
 ---
@@ -135,8 +141,13 @@ mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `yuex-vue` DEFAULT CHARACTER 
 mysql -u root -p yuex-vue < script/sql/ry_vue_5.X.sql
 mysql -u root -p yuex-vue < script/sql/ry_job.sql
 
-# 3. 增量脚本（当前基线 V4 已包含全部既有变更，空库首次安装无需再执行增量脚本；
-#    后续新增变更仍按「20YYMMDD_动作_对象.sql」追加，按文件名字典序执行）
+# 3. 主库增量脚本（按文件名字典序执行）
+#    - 20261204_flow_audit_fix.sql：流程模块字段加宽 + 排序索引（存量库/空库都需执行）
+#    - 20261204_ai_module.sql：AI 智能客服 5 张业务表 + 总开关 ai.enabled + 菜单权限（默认关闭，可重复执行）
+#    后续新增变更仍按「YYYYMMDD_动作_对象.sql」追加
+#    演示数据不在这里，按需另行执行 script/demo/ 下的脚本（勿在生产执行）
+mysql -u root -p yuex-vue < script/sql/20261204_flow_audit_fix.sql
+mysql -u root -p yuex-vue < script/sql/20261204_ai_module.sql
 
 # 4. 修改 yuex-admin/src/main/resources/application-dev.yml 中的数据库和 Redis 连接
 
@@ -340,6 +351,50 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 
 ---
 
+## AI 智能客服（yuex-ai）
+
+> 接入 OpenAI 兼容协议的大模型对话 + 本地知识库检索，先支撑「系统使用答疑」，后期在此之上扩展智能客服。
+> 完整设计、RAG 打分公式、安全说明与扩展方向见 [`docs/ai-module-2026-12-04.md`](docs/ai-module-2026-12-04.md)。
+
+| 能力 | 说明 |
+|------|------|
+| 多轮对话 | 会话与消息落库，默认带最近 10 轮历史；会话按 `user_id` 隔离，越权读/删一律拒绝 |
+| 流式输出 | SSE：`conversation` → `reference`（可选）→ `delta`×N → `done`，失败推 `error`；客户端断开时把已生成部分内容以 `status=1` 落库 |
+| 知识库检索 | 知识文档保存时自动切片（≤400 字/块），提问时按 IDF 加权关键词召回，命中切片拼进系统提示词并随回答返回引用 |
+| 配置管理 | 地址、密钥、模型、提示词、采样/召回参数存 `biz_ai_config`（一场景一行，管理端「AI 配置」维护）；功能总开关 `ai.enabled` 在参数设置 |
+| 换厂商不改代码 | DeepSeek / 通义千问兼容模式 / 硅基流动 / Ollama / OpenAI 均走 `POST {base_url}/v1/chat/completions`，只改「AI 配置」 |
+| 双端接口 | 管理端 `/ai/**`；用户端 `/client/ai/**`（`@SaCheckLogin`，散户与企业用户都可用） |
+
+**启用步骤**：执行 `script/sql/20261204_ai_module.sql`（建 5 张表 + 一条默认配置）→ 进「AI 配置」填 `api_key`（按需改模型/提示词/召回参数）→ 参数设置里把 `ai.enabled` 改成 `true` →（可选）录入知识库或执行 `script/demo/20261204_ai_knowledge_demo.sql`。
+
+**配置**：模型参数全部在 `biz_ai_config`（`config_name`/`scene`/`base_url`/`api_key`/`model`/`system_prompt`/`temperature`/`max_tokens`/`history_rounds`/`request_timeout`/`rag_enabled`/`rag_top_k`/`rag_min_score`/`is_default`/`status`），按场景各配一套，请求 `scene` 未命中时回落到 `is_default=Y` 的配置；`sys_config` 只保留总开关 `ai.enabled`。改完即时生效，无需重启。
+
+**接口**：
+
+| 方法 | 路径（管理端 / 用户端同构） | 说明 |
+|------|------------------------------|------|
+| POST | `/ai/chat` | 非流式问答 |
+| POST | `/ai/chat/stream` | 流式问答（`text/event-stream`） |
+| GET | `/ai/status` | 功能状态（开关、密钥是否已配置、模型、召回开关） |
+| GET | `/ai/conversation/list` | 我的会话列表 |
+| GET | `/ai/conversation/{id}/messages` | 会话消息（正序，最多 200 条） |
+| DELETE | `/ai/conversation/{ids}` | 删除我的会话（逻辑删除，含消息） |
+| GET/POST/PUT/DELETE | `/ai/config/**` | AI 配置维护（权限点 `ai:config:*`，一场景一行） |
+| GET/POST/PUT/DELETE | `/ai/knowledge/**` | 知识库维护（权限点 `ai:knowledge:*`），`POST /ai/knowledge/rebuildChunks` 重建切片 |
+
+**权限点**：`ai:config:list/query/add/edit/remove`、`ai:knowledge:list/query/add/edit/remove`，需在菜单管理里配置后才会授予非超管角色；对话接口不占权限点（登录即可用，数据按用户隔离）。
+
+**前端页面**（姊妹仓库 `YueX-front`）：
+
+- 管理端 `plus-ui`：`src/views/ai/chat/index.vue`（智能对话，流式接收）、`src/views/ai/config/index.vue`（AI 配置）、`src/views/ai/knowledge/index.vue`（知识库），API 在 `src/api/ai/`；
+- 用户端 `plus-ui-client`：`src/views/ai/chat/index.vue`（移动端适配的智能助手，路由 `/ai/chat`，顶部导航「智能助手」+ 首页快捷卡片进入），API 在 `src/api/ai/chat/`，请求默认带 `scene=customer_service`（未配置该场景时后端回落默认配置）。
+
+管理端菜单由增量脚本第 9 段插入（AI 助手目录 + 3 个页面 + 8 个按钮，并授予「管理员」角色），**执行 SQL 后重新登录或刷新页面**即可看到；用户端是静态路由，无需配菜单。
+
+> ⚠️ `api_key` 明文存 `biz_ai_config`，生产只给必要管理员授予「AI 配置」菜单权限；对外客服场景需先确认模型厂商的数据合规，并在提示词中要求用户不要粘贴密码、证件号。
+
+---
+
 ## 数据库表规范
 
 > **业务表命名规范**: 业务模块（非 `yuex-system`）新增数据库表，表名**必须以 `biz_` 开头**（如 `biz_contractor`、`biz_contractor_user`），与系统核心表 `sys_*` 区分；实体类、Mapper、Service 等 Java 类命名不受此限制。
@@ -399,6 +454,18 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | 重新审批入口 | 新增 `POST /flow/reApprove`，语义为「已通过的流程在业务数据变更后重走一轮」，前端可用 |
 | 撤销锁键 | 撤销统一按 `instanceId` 加锁（按业务撤销的接口先查实例再按实例撤销），与审批动作同一把锁，避免并发丢失更新 |
 | 增量脚本 | 索引与字段加宽见 `script/sql/20261204_flow_audit_fix.sql`；唯一约束需先查重再手工加（脚本末尾附检查 SQL） |
+
+### yuex-ai 管理的数据库表 (5 张)
+
+| 表名 | 实体类 | 说明 |
+|------|--------|------|
+| `biz_ai_config` | `AiConfig` | AI 配置表（一场景一行：`base_url`/`api_key`/`model`/`system_prompt`/采样与召回参数；`is_default=Y` 是场景未命中时的回落配置；逻辑删除，场景唯一靠应用层校验） |
+| `biz_ai_conversation` | `AiConversation` | AI 会话表（按 `user_id` 隔离；`scene` 决定用哪套配置；`message_count` / `last_message_time` 供列表展示） |
+| `biz_ai_message` | `AiMessage` | AI 消息表（`role` = system/user/assistant；`status=1` 表示模型报错或客户端断开，`error_msg` 记原因；`ref_json` 存知识库引用——列名避开 MySQL 保留字 `references`；token 与耗时用于成本排查） |
+| `biz_ai_knowledge` | `AiKnowledge` | 知识库文档表（管理员录入原文，保存时自动切片并回写 `chunk_count`；停用后不参与召回） |
+| `biz_ai_knowledge_chunk` | `AiKnowledgeChunk` | 知识库切片表（**无逻辑删除**：保存时按 `knowledge_id` 物理删除重建，避免堆积；冗余 `title`/`keywords` 供召回打分免联表） |
+
+> 建表、初始配置与总开关见 `script/sql/20261204_ai_module.sql`（旧版写在 `sys_config` 的 `ai.*` 参数会被自动迁移到默认配置行）；演示知识库见 `script/demo/20261204_ai_knowledge_demo.sql`（勿在生产执行）。详细设计见 `docs/ai-module-2026-12-04.md`。
 
 ---
 
@@ -892,6 +959,23 @@ RegexConstants.PHONE            // 手机号
 ```java
 FlowNotifyConstants.FLOW_TODO_URL            // PC 流程待办页 /flow/flowTodo（通知审批人看新任务）
 FlowNotifyConstants.FLOW_INITIATED_URL       // PC 我的发起页 /flow/flowInitiated（通知发起人看结果）
+```
+
+### `AiConstants` — AI 模块参数键与限制
+
+`cn.yuex.ai.constant`，`sys_config` 只保留功能总开关，其余模型参数在 `biz_ai_config` 表；
+这里放默认值（配置表字段为空时兜底）、SSE 事件名与业务限制。
+
+```java
+AiConstants.CONFIG_KEY_ENABLED               // ai.enabled（唯一留在 sys_config 的开关）
+AiConstants.DEFAULT_BASE_URL                 // 默认服务地址 https://api.deepseek.com
+AiConstants.DEFAULT_MODEL                    // 默认模型 deepseek-chat
+AiConstants.DEFAULT_SYSTEM_PROMPT            // 内置客服人设（配置表 system_prompt 为空时使用）
+AiConstants.YES / NO                         // 是否标记（复用字典 sys_yes_no）
+AiConstants.STATUS_ENABLED / STATUS_DISABLED // 启用/停用（复用字典 sys_normal_disable）
+AiConstants.SSE_EVENT_CONVERSATION           // SSE 事件：会话建立（conversation/reference/delta/done/error）
+AiConstants.CONTENT_MAX_LENGTH               // 单条提问最大 4000 字
+AiConstants.CHUNK_MAX_LENGTH                 // 知识切片最大 400 字
 ```
 
 ---
@@ -1481,6 +1565,8 @@ if (user == null) {
 | `ExtFieldType` | `biz.flow.enums` | 拓展字段类型: TEXT / IMAGE / FILE / JSON |
 | `HistoryAction` | `biz.flow.enums` | 历史操作类型: SUBMIT(发起) / RESUBMIT(重新提交) / APPROVE(通过) / REJECT(驳回) / TRANSFER(转办) / CANCEL(撤销) |
 | `FlowBusinessType` | `biz.flow.enums` | 流程业务类型：当前模板未接入流程业务类型，枚举值已清空、保留 `code`/`info` 字段骨架与 `ofCode()`（字典 `biz_flow_business_type` 类型保留、数据清空） |
+| `AiMessageRole` | `ai.enums` | AI 消息角色: SYSTEM(系统) / USER(用户) / ASSISTANT(助手)，取值与 OpenAI 协议 `role` 一致直接透传 |
+| `AiMessageStatus` | `ai.enums` | AI 消息状态: SUCCESS(成功) / FAILED(失败：模型报错或客户端提前断开) |
 
 ---
 
@@ -1529,8 +1615,11 @@ java -jar target/yuex-admin.jar
 | `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V4** = V3 + `20261203` 增量折叠，34 张表：结构 + 最基础系统种子数据；不含业务数据与演示数据） |
 | `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_job` / `sj_system_user` 4 张配置表带数据） |
 | `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V4 后也要执行 |
+| `20261204_ai_module.sql` | **增量脚本**：AI 智能客服 5 张业务表（配置/会话/消息/知识文档/知识切片）+ `sys_config` 总开关 `ai.enabled` + 「AI 助手」菜单与 `ai:config:*` / `ai:knowledge:*` 权限点（并授予「管理员」角色）；建表用 `IF NOT EXISTS`、种子/菜单/开关按条件判重，**可重复执行**；若存量库曾把 `ai.*` 参数写在 `sys_config`，会自动迁移到默认配置行并删除旧参数。默认关闭且密钥为空，配好密钥后再开启 |
 
 > **演示数据独立存放，不属于主库安装/增量脚本**：`script/demo/20261204_flow_approver_demo.sql`，仅在开发/演示库按需执行（**勿在生产执行**）。内容为普通用户角色（`normal_user`）+ 三个测试账号 `flowtest/flowtest2/flowtest3`（密码均 `Flow@123456`）+「请假审批」与「请假审批（会签/或签演示）」两个流程定义 + 5 条演示实例（待办/已驳回/会签中/或签中/或签完成）+ 演示任务拓展（json/image/file/text 四种）。执行后若字典缓存未刷新，清 Redis key `sys_dict` 或在「字典管理」点刷新缓存；演示图片/文本附件在 `plus-ui/public/demo/`。
+>
+> AI 演示知识库同样独立存放：`script/demo/20261204_ai_knowledge_demo.sql`（5 篇系统使用说明，正文不足 400 字各一片；可重复执行，**勿在生产执行**）。导入后如需按最新切片规则重算，调 `POST /ai/knowledge/rebuildChunks`。
 
 > 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V4** —— 在 V3（已折叠 `20261021` 流程条目判定表、`20261026` 流程节点 `pick_assignee`、`20261117` `app.version` 参数、`20261127` 初始密码强制修改开关）基础上，又折叠了 `20261203_clean_dead_menu_and_add_default_roles` 增量：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色（管理员持全部菜单，散户注册自动授予）、清空业务类型字典数据、多级配置增加全局唯一且可为空的 `config_key` 列。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**V4 之后新增的变更（如本仓库的 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本**。
 
@@ -1561,7 +1650,8 @@ java -jar target/yuex-admin.jar
 | 服务监控 | `yuex-monitor-admin` | Spring Boot Admin 集群监控            |
 | 缓存监控 | `yuex-system` | Redis 缓存信息查询                    |
 | 使用案例 | `yuex-demo` | 框架功能演示                          |
-| 业务模块 | `yuex-biz` | 项目业务模块                          |
+| 审批流 | `yuex-biz` | 流程定义/节点、待办/已办/我的发起、会签/或签/转办/重提、站内信通知、审批任务拓展 |
+| AI 智能客服 | `yuex-ai` | 大模型多轮对话（SSE 流式）、会话留存、知识库切片与关键词召回（RAG）、引用来源；管理端/用户端双接口 |
 
 ---
 
@@ -1572,6 +1662,39 @@ java -jar target/yuex-admin.jar
 3. **Jackson 序列化器扩展** — 脱敏 (`@Sensitive`)、翻译 (`@Translation`) 在 JSON 序列化时自动应用
 4. **SpEL 表达式支持** — `@RateLimiter`、`@DataPermission` 支持 Spring 表达式语言动态计算
 5. **事件驱动架构** — `@Log` 通过 Spring 事件异步记录日志，不阻塞主线程
+
+---
+
+## 项目现状与优化建议（2026-12-04）
+
+### 现状快照
+
+| 项 | 现状 |
+|---|---|
+| 代码规模 | 642 个 Java 文件；24 个 `yuex-common-*` 子模块；5 个业务模块；34 张应用表 + 23 张 SnailJob 表 |
+| 测试 | 仅 `yuex-admin` 下 4 个示例单测；`yuex-system` / `yuex-biz` 无单测，流程无集成测试 |
+| 编译 | `mvn -pl yuex-admin -am -DskipTests compile` 通过；`mvn test` 仅覆盖示例测试 |
+| 流程模块 | P0/P1 审计问题已修复；会签/或签/转办/重提/通知可用；业务接入、App 端、客户端接口尚未落地 |
+| 配置 | dev/prod 的数据库、Redis、JWT、RSA/SM2 私钥仍在 yml 中 |
+| TODO/FIXME | 约 38 处（流程状态回写、认证策略、演示模块等） |
+| 文档 | 流程模块梳理/修复记录见 [`docs/flow-module-2026-12-04.md`](docs/flow-module-2026-12-04.md) |
+
+### 优化建议（按优先级）
+
+| 优先级 | 项 | 现状 / 风险 | 建议 |
+|---|---|---|---|
+| **P0** | 生产数据源 | `application-prod.yml` 仍指向 `jdbc:mysql://localhost:3306/ry-vue`，账号 `root/root` | 改成实际库名与最小权限账号，并用环境变量/配置中心注入，避免误连、弱口令 |
+| **P0** | 敏感配置硬编码 | DB/Redis 密码、`jwt-secret-key`、RSA/SM2 私钥、MQ 密码直接写在 yml | 外置到环境变量/配置中心/KMS；生产禁止使用仓库内默认密钥；上线前轮换 |
+| **P1** | 测试覆盖 | 业务模块无测试，流程状态机/并发/鉴权无回归保护 | 先补 `yuex-biz` 流程集成测试（H2 或 Testcontainers：start/approve/reject/resubmit/会签/或签/越权），再补 system 核心 service 单测 |
+| **P1** | 流程业务接入 | `FlowBusinessType` 空枚举、`FlowStatusListener` 四个分支 TODO、`FlowApproveValidator` 零实现、无 `/client/flow/**` | 按 `docs/flow-module-2026-12-04.md` §4 接入第一个业务；移动审批单独立项，不要复用超管兜底 |
+| **P1** | 生产通知可靠性 | dev MQ 指向 `192.168.101.60`，broker 不可用时依赖降级落库 | 生产明确 MQ 开关与 broker；保留「发送失败落库」；建议补 outbox + 补偿 Job 与失败告警 |
+| **P2** | 流程核心类过大 | `BizFlowServiceImpl` 约 1443 行，命令/查询/建链/SpEL/通知编排混在一起 | 拆 `FlowCommandService` / `FlowQueryService` / `FlowChainBuilder`，先补测试再拆 |
+| **P2** | 流程范围扩展 | 无并行网关、加签/减签、抄送、委托、超时提醒、表单字段权限 | 按业务优先级分批；超时提醒可先用 SnailJob 扫 `assign_time`；复杂并行再评估 Flowable/Camunda |
+| **P2** | 观测性 | 只有操作日志与请求耗时日志；无业务指标/告警 | 增加流程耗时、待办堆积、通知失败、MQ 死信等指标与告警 |
+| **P3** | CI/依赖治理 | 无 CI 配置；依赖版本靠人工维护 | 加 CI（后端 `mvn compile`/`test` + 前端 `npm run build:prod`），定期做依赖漏洞与版本检查 |
+| **P3** | 演示数据 | 已与主库 SQL 分离到 `script/demo/` | 保持该边界；演示脚本只允许在开发/演示库执行 |
+
+> 维护约定：`script/sql/` 只放主库安装/增量脚本；演示数据只放 `script/demo/`；流程行为变更必须同步 README「流程引擎行为约定」与 `docs/flow-module-2026-12-04.md`。
 
 ---
 

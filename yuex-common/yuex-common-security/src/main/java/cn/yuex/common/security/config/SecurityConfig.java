@@ -18,6 +18,7 @@ import cn.yuex.common.satoken.utils.LoginHelper;
 import cn.yuex.common.security.config.properties.SecurityProperties;
 import cn.yuex.common.security.handler.AllUrlHandler;
 import cn.yuex.common.security.helper.ForceChangePwdHelper;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.lang.Nullable;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -51,7 +55,7 @@ public class SecurityConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         // 注册路由拦截器，自定义验证规则
-        registry.addInterceptor(new SaInterceptor(handler -> {
+        HandlerInterceptor authInterceptor = skipAsyncDispatch(new SaInterceptor(handler -> {
                 AllUrlHandler allUrlHandler = SpringUtils.getBean(AllUrlHandler.class);
                 // 登录验证 -- 排除多个路径
                 SaRouter
@@ -91,7 +95,8 @@ public class SecurityConfig implements WebMvcConfigurer {
                         // }
 
                     });
-            })).addPathPatterns("/**")
+            }));
+        registry.addInterceptor(authInterceptor).addPathPatterns("/**")
             // 排除不需要拦截的路径
             .excludePathPatterns(securityProperties.getExcludes())
             .excludePathPatterns(ssePath);
@@ -99,8 +104,51 @@ public class SecurityConfig implements WebMvcConfigurer {
         // 用户端接口注解鉴权：/client/** 已被主拦截器排除，单独注册注解模式拦截器，
         // 支持 @SaCheckLogin / @SaCheckPermission / @SaCheckRole 等注解，不影响管理端原有鉴权；
         // 同时做「初始密码未修改」拦截，与管理端同一套白名单
-        registry.addInterceptor(new SaInterceptor(handler -> ForceChangePwdHelper.check()))
-            .addPathPatterns("/client/**");
+        HandlerInterceptor clientInterceptor = skipAsyncDispatch(
+            new SaInterceptor(handler -> ForceChangePwdHelper.check()));
+        registry.addInterceptor(clientInterceptor).addPathPatterns("/client/**");
+    }
+
+    /**
+     * 包装拦截器：跳过 Servlet 异步派发（DispatcherType.ASYNC）
+     *
+     * <p>SSE / DeferredResult 这类异步请求在响应完成时，Servlet 容器会再派发一次请求
+     * （{@code AsyncContext.dispatch()}），Spring MVC 会重新执行一遍拦截器。此时请求已经
+     * 完成鉴权与业务处理，异步线程上也没有 Sa-Token 的 ThreadLocal 上下文，
+     * 再执行 {@link SaInterceptor} 会抛 {@code SaTokenContextException: SaTokenContext 上下文尚未初始化}，
+     * 表现为前端收到「发生未知异常」。</p>
+     *
+     * <p>异步派发阶段只需要把已写好的响应收尾，不需要重新鉴权，因此这里直接放行。</p>
+     *
+     * @param delegate 原拦截器
+     * @return 跳过异步派发的包装拦截器
+     */
+    private HandlerInterceptor skipAsyncDispatch(HandlerInterceptor delegate) {
+        return new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+                if (DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+                    return true;
+                }
+                return delegate.preHandle(request, response, handler);
+            }
+
+            @Override
+            public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler,
+                                   @Nullable ModelAndView modelAndView) throws Exception {
+                if (!DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+                    delegate.postHandle(request, response, handler, modelAndView);
+                }
+            }
+
+            @Override
+            public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler,
+                                        @Nullable Exception ex) throws Exception {
+                if (!DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+                    delegate.afterCompletion(request, response, handler, ex);
+                }
+            }
+        };
     }
 
     /**

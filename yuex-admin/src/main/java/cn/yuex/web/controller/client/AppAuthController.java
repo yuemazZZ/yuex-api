@@ -25,6 +25,7 @@ import cn.yuex.web.service.SysRegisterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -89,6 +90,16 @@ public class AppAuthController {
         }, 5, TimeUnit.SECONDS);
 
         return R.ok(loginVo);
+    }
+
+    /**
+     * 是否开启用户注册（用户端据此决定是否展示注册入口）
+     *
+     * @return true 开启，false 关闭
+     */
+    @GetMapping("/registerEnabled")
+    public R<Boolean> registerEnabled() {
+        return R.ok(configService.selectRegisterEnabled());
     }
 
     /**

@@ -93,6 +93,12 @@
             <artifactId>yuex-biz</artifactId>
         </dependency>
 
+        <!--  AI 智能客服模块  -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-ai</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>de.codecentric</groupId>
             <artifactId>spring-boot-admin-starter-client</artifactId>

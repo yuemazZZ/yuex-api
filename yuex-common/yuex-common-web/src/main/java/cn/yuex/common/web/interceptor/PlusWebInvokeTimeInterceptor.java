@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,11 @@ public class PlusWebInvokeTimeInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        // SSE / DeferredResult 在响应完成时会以 DispatcherType.ASYNC 再派发一次并重走拦截器，
+        // 此时请求体已被消费、响应已写出，再解析 JSON 会抛异常或重复打印日志，直接放行。
+        if (DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+            return true;
+        }
         String url = request.getMethod() + " " + request.getRequestURI();
         // 打印请求参数
         if (isJsonRequest(request)) {
@@ -102,6 +108,10 @@ public class PlusWebInvokeTimeInterceptor implements HandlerInterceptor {
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
+        // 异步派发阶段 preHandle 未开启计时，这里直接返回
+        if (DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+            return;
+        }
         StopWatch stopWatch = KEY_CACHE.get();
         if (ObjectUtil.isNotNull(stopWatch)) {
             stopWatch.stop();

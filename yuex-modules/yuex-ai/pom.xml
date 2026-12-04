@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>cn.yuex</groupId>
+        <artifactId>yuex-modules</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>yuex-ai</artifactId>
+
+    <description>
+        yuex-ai AI 智能客服模块（OpenAI 兼容协议对话 + 本地知识库检索）
+    </description>
+
+    <dependencies>
+
+        <!-- 通用工具 / 统一响应 / 校验分组 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-core</artifactId>
+        </dependency>
+
+        <!-- Web 层（统一响应、全局异常、SSE） -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-web</artifactId>
+        </dependency>
+
+        <!-- MyBatis Plus 扩展（BaseEntity / BaseMapperPlus / 分页） -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-mybatis</artifactId>
+        </dependency>
+
+        <!-- 登录态与权限注解 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-satoken</artifactId>
+        </dependency>
+
+        <!-- 操作日志 @Log -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-log</artifactId>
+        </dependency>
+
+        <!-- 防重复提交 @RepeatSubmit -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-idempotent</artifactId>
+        </dependency>
+
+        <!-- 接口限流 @RateLimiter（对话接口按用户限流） -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-ratelimiter</artifactId>
+        </dependency>
+
+        <!-- JSON 处理（解析模型 SSE 响应） -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-json</artifactId>
+        </dependency>
+
+        <!-- 纯逻辑单测（分词 / 切片 / 召回打分） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+    </dependencies>
+
+</project>
