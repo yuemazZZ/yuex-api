@@ -6,7 +6,7 @@ services:
       # 时区上海
       TZ: Asia/Shanghai
       # root 密码
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: abc123456
       # 初始化数据库(后续的初始化sql会在这个库执行)
       MYSQL_DATABASE: yuex-vue
     ports:
@@ -24,7 +24,26 @@ services:
       --explicit_defaults_for_timestamp=true
       --lower_case_table_names=1
     privileged: true
-    network_mode: "host"
+
+  # 独立部署的 PostgreSQL 17.12（业务库仍以 MySQL 为主，此服务供需要 PG 的扩展/测试使用）
+  postgres17:
+    image: postgres:17.12
+    container_name: postgres17
+    environment:
+      # 时区上海
+      TZ: Asia/Shanghai
+      # 超级用户
+      POSTGRES_USER: root
+      # 超级用户密码
+      POSTGRES_PASSWORD: abc123456
+      # 初始化数据库
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      # 数据挂载（17 的数据目录不可复用 script/docker/database.yml 中 14.x 的 /docker/postgres/data，否则无法启动）
+      - /docker/postgres17/data:/var/lib/postgresql/data
+    privileged: true
 
   nginx-web:
     image: nginx:1.30.7
@@ -62,7 +81,6 @@ services:
       - /docker/redis/data/:/redis/data/:rw
     command: "redis-server /redis/config/redis.conf"
     privileged: true
-    network_mode: "host"
 
   minio:
     # pgsty 开源社区 fork 重新维护的最新版 minio
@@ -96,7 +114,6 @@ services:
       - /docker/minio/config:/root/.minio/
     command: server --address ':9000' --console-address ':9001' /data  # 指定容器中的目录 /data
     privileged: true
-    network_mode: "host"
 
   rabbitmq:
     image: rabbitmq:3.13-management
@@ -111,7 +128,6 @@ services:
     volumes:
       - /docker/rabbitmq/data:/var/lib/rabbitmq
     privileged: true
-    network_mode: "host"
 
   yuex-server:
     image: yuex/yuex-server:5.6.2
