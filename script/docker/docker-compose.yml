@@ -25,9 +25,11 @@ services:
       --lower_case_table_names=1
     privileged: true
 
-  # 独立部署的 PostgreSQL 17.12（业务库仍以 MySQL 为主，此服务供需要 PG 的扩展/测试使用）
+  # 独立部署的 PostgreSQL 17.12 + pgvector（业务库仍以 MySQL 为主，此服务供向量检索等扩展/测试使用）
+  # 镜像 pgvector/pgvector:0.8.7-pg17 = PostgreSQL 17.12 + pgvector 0.8.7，
+  # 首次初始化（数据目录为空）时自动执行 /docker-entrypoint-initdb.d/ 下的脚本创建 vector 扩展
   postgres17:
-    image: postgres:17.12
+    image: pgvector/pgvector:0.8.7-pg17
     container_name: postgres17
     environment:
       # 时区上海
@@ -43,6 +45,8 @@ services:
     volumes:
       # 数据挂载（17 的数据目录不可复用 script/docker/database.yml 中 14.x 的 /docker/postgres/data，否则无法启动）
       - /docker/postgres17/data:/var/lib/postgresql/data
+      # 首次初始化脚本：自动创建 vector 扩展（仅数据目录为空时执行一次）
+      - /docker/postgres17/init:/docker-entrypoint-initdb.d:ro
     privileged: true
 
   nginx-web:

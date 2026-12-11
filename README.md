@@ -1594,7 +1594,7 @@ if (user == null) {
 ```bash
 cd script/docker
 docker-compose up -d
-# 启动: MySQL 8.0 + PostgreSQL 17.12 + Nginx + Redis 7.2 + MinIO + yuex-server×2 + Monitor + SnailJob
+# 启动: MySQL 8.0 + PostgreSQL 17.12(pgvector) + Nginx + Redis 7.2 + MinIO + yuex-server×2 + Monitor + SnailJob
 ```
 
 ### 手动部署
