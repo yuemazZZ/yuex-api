@@ -2,7 +2,7 @@
 -- SnailJob 调度中心 schema (MySQL 8.0)
 -- 基线版本：V1（2026-09-13 重建）
 -- 本脚本为 yuex-vue 当前库 sj_* 表（23 张）的忠实快照
--- 仅导出配置类数据：sj_namespace / sj_group_config / sj_job / sj_system_user
+-- 仅导出配置类数据：sj_namespace / sj_group_config / sj_system_user
 -- 运行态与日志类表（task_batch / job_summary / distributed_lock / server_node 等）只出结构
 -- 自本版基线起，所有后续变更一律走 script/sql/ 下的增量脚本，本脚本保持冻结
 -- ----------------------------
@@ -92,7 +92,6 @@ CREATE TABLE `sj_job` (
 -- ----------------------------
 -- 初始化-任务信息数据
 -- ----------------------------
-insert into sj_job (id, namespace_id, biz_id, group_name, job_name, args_str, args_type, next_trigger_at, job_status, task_type, route_key, executor_type, executor_info, trigger_type, trigger_interval, block_strategy, executor_timeout, max_retry_times, parallel_num, retry_interval, bucket_index, resident, notify_ids, owner_id, labels, description, ext_attrs, deleted, create_dt, update_dt) values (1, 'dev', 'demo-job', 'yuex_group', 'demo-job', null, 1, 1789293681507, 1, 1, 4, 1, 'testJobExecutor', 2, '60', 1, 60, 3, 1, 1, 116, 0, '', 1, '', '', '', 0, '2026-08-12 11:31:34', '2026-09-13 18:00:22');
 
 -- ----------------------------
 -- 4、任务执行器信息

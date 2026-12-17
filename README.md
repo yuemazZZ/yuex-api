@@ -19,7 +19,6 @@
   - [模块间数据访问规则](#模块间数据访问规则)
   - [用户端接口路径规则](#用户端接口路径规则)
   - [多端用户类型隔离](#多端用户类型隔离)
-  - [AI 智能客服（yuex-ai）](#ai-智能客服yuex-ai)
   - [数据库表规范](#数据库表规范)
   - [注解速查表](#注解速查表)
   - [AOP 切面](#aop-切面)
@@ -75,10 +74,8 @@ YueX-api/
 ├── yuex-modules/               # 🧩 业务模块
 │   ├── yuex-system/            # 核心系统 (用户/角色/菜单/部门/字典/参数/通知/岗位)
 │   ├── yuex-biz/               # 业务模块 (审批流)
-│   ├── yuex-ai/                # AI 智能客服 (大模型对话 + 知识库检索)
 │   ├── yuex-job/               # 定时任务管理
-│   ├── yuex-generator/         # 代码生成器
-│   └── yuex-demo/              # 功能演示示例
+│   └── yuex-generator/         # 代码生成器
 │
 ├── yuex-extend/                # 🔌 扩展服务
 │   ├── yuex-monitor-admin/     # Spring Boot Admin 监控 (端口 8010)
@@ -88,9 +85,8 @@ YueX-api/
 │
 └── script/                     # 🛠 运维脚本
     ├── bin/                    # 启停脚本 (ry.sh / ry.bat)
-    ├── demo/                   # 演示数据 SQL（独立于主库，勿在生产执行）
     ├── docker/                 # Docker Compose 全套部署
-    └── sql/                    # 主库安装 / 增量 SQL (MySQL)
+    └── sql/                    # 主库安装 / 增量 SQL（MySQL；postgres/ 为 PostgreSQL 方言镜像）
 ```
 
 ---
@@ -103,7 +99,7 @@ YueX-api/
 | **ORM** | MyBatis Plus | 3.5.16 |
 | **认证鉴权** | Sa-Token (JWT) | 1.45.0 |
 | **缓存** | Redisson | 3.52.0 |
-| **数据库** | MySQL 8.0 | — |
+| **数据库** | PostgreSQL 17.12（dev 默认）/ MySQL 8.0 | — |
 | **定时任务** | SnailJob | 1.10.0 |
 | **API 文档** | SpringDoc OpenAPI | 2.8.17 |
 | **工具库** | Hutool / Apache Commons | 5.8.43 |
@@ -118,47 +114,53 @@ YueX-api/
 ### 环境要求
 
 - **JDK** 17+
-- **MySQL** 8.0+
+- **PostgreSQL** 17+（dev 默认；Docker Compose 的 `postgres17` 为 PostgreSQL 17.12 + pgvector 0.8.7）
+- **MySQL** 8.0+（可选：prod 与存量库使用）
 - **Redis** 7.x
 - **Maven** 3.6+
 
 ### 后端启动
 
+#### 1. 初始化数据库（按方言二选一）
+
+**PostgreSQL（dev 默认，推荐）**：`application-dev.yml` 的 `primary` 已切到 `postgres`
+（`123.57.110.52:5432/postgres`）。空库首次安装按顺序执行：
+
 ```bash
-# 1. 建库（脚本本身不含 CREATE DATABASE / USE，需先建库）
-#    库名 yuex-vue 含中划线，SQL 中必须用反引号包裹
+# 1) 应用库基线（V5，2026-12-17 修订：移除 AI 模块、示例模块与演示数据；32 张表 + 最基础种子数据；脚本不含 CREATE DATABASE / DROP TABLE）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_ry_vue_5.X.sql
+
+# 2) 流程模块增量（字段加宽 + 排序索引；空库/存量库都需执行）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261204_flow_audit_fix.sql
+
+# 3) SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_ry_job.sql
+```
+
+**MySQL（prod / 存量库）**：`script/sql/ry_vue_5.X.sql` 为应用库基线 V5（2026-12-17 修订：移除 AI 模块、示例模块与演示数据，32 张表；与 PostgreSQL 版同源），`ry_job.sql` 为 SnailJob schema，`20261204_flow_audit_fix.sql` 为增量（已折叠的旧增量不再保留）：
+
+```bash
+# 1) 建库（脚本本身不含 CREATE DATABASE / USE；库名 yuex-vue 含中划线，SQL 中必须用反引号包裹）
 mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `yuex-vue` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;'
 
-# 2. 导入全量安装脚本（main 分支单文件全量，空库首次安装用）
-#    ry_vue_5.X.sql = 应用库基线 V5（39 张表结构，已折叠 V2 之后的全部增量：
-#                     清理死按钮/「字典数据」隐藏路由、内置「管理员/散户」角色、
-#                     多级配置 config_key、AI 智能客服 5 张表 + ai.enabled 开关 + AI 助手菜单权限；
-#                     种子数据只保留最基础系统数据 —— 根部门 100、admin 用户、
-#                     超级管理员/管理员/散户角色、通用菜单/字典/参数/OSS/客户端/常用功能配置、AI 初始配置，
-#                     不含业务数据与演示数据）
-#    ry_job.sql     = SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库；
-#                     仅导出 4 张配置表的数据，运行态/日志表只出结构）
+# 2) 应用库基线 + SnailJob schema + 增量脚本
 mysql -u root -p yuex-vue < script/sql/ry_vue_5.X.sql
 mysql -u root -p yuex-vue < script/sql/ry_job.sql
-
-# 3. 主库增量脚本（按文件名字典序执行）
-#    - 20261204_flow_audit_fix.sql：流程模块字段加宽 + 排序索引（存量库/空库都需执行）
-#    AI 模块已折叠进 V5 全量脚本，不再有单独的增量脚本；已装 V4 的存量库需按 V5 中的
-#    biz_ai_* 建表段、sys_config 的 ai.enabled、sys_menu 的 AI 菜单段补齐（或重建库）。
-#    后续新增变更仍按「YYYYMMDD_动作_对象.sql」追加
-#    演示数据统一在 script/demo/20261204_all_demo.sql（勿在生产执行）
 mysql -u root -p yuex-vue < script/sql/20261204_flow_audit_fix.sql
+```
 
-# 4. 修改 yuex-admin/src/main/resources/application-dev.yml 中的数据库和 Redis 连接
+#### 2. 启动后端
 
-# 5. 启动
+```bash
+# dev 默认数据源为 PostgreSQL；如需切 MySQL，修改 application-dev.yml：
+#   取消注释 master 数据源 → primary 改为 master → 确认 MySQL 驱动/连接信息
 cd yuex-admin
 mvn spring-boot:run
 # 或使用 IDE 运行 YueXApplication.java
 # 端口: 8899
 ```
 
-> ⚠️ `ry_vue_5.X.sql` **不含 `DROP TABLE`**，仅适用于**空库首次安装**，不可在已有库上重复执行（会因主键冲突失败）。
+> ⚠️ MySQL 与 PostgreSQL 的基线脚本均**不含 `DROP TABLE`**，仅适用于**空库首次安装**，不可在已有库上重复执行（会因对象已存在/主键冲突失败）；存量库请按日期顺序执行增量脚本。
 
 ---
 
@@ -204,30 +206,32 @@ mvn spring-boot:run
 | 失败重试 | 容器 `RetryTemplate` | 消费异常自动重试，次数由 `consumer.max-attempts` 控制 |
 | 死信处理 | `setDefaultRequeueRejected(false)` + DLX | 重试耗尽拒绝且不重新入队，路由到死信队列 |
 
-**使用示例**（参考 `cn.yuex.demo.mq` 包，演示接口见 `AmqpDemoController`）：
+**使用示例**（真实业务落地见 `cn.yuex.biz.mq` 包，即下方「业务落地：消息通知」）：
 
-- **生产者**：注入 `AmqpDemoProducer`（或 `MqProducer`）发送，`MqUtils` 静态方法适用于非 Spring Bean 场景
+- **生产者**：注入 `MqProducer` 发送；`MqUtils` 静态方法适用于非 Spring Bean 场景。`MqProducer` 仅在 `mq.enabled=true` 时注册为 Bean，业务代码按需注入，勿声明为必需依赖
 
 ```java
-// 注入生产者发送普通消息
-amqpDemoProducer.sendMessage(message);
+// send(exchange, routingKey, message)：发送普通消息
+mqProducer.send("amqp-biz-message-exchange", "amqp-biz-message-routing-key", message);
 
-// 注入生产者发送延迟消息（最终消费交换机为 amqp-demo-exchange）
-amqpDemoProducer.sendDelayedMessage(message, 30000);
+// sendDelayed(exchange, routingKey, message, delayMs)：发送延迟消息（毫秒）
+// 前两个参数传「最终消费」的交换机/路由键，内部自动发往 delay.<exchange>
+mqProducer.sendDelayed("amqp-biz-message-exchange", "amqp-biz-message-routing-key", message, 30000L);
 
-// 静态方式（非 Spring Bean 环境）
-MqUtils.send(AmqpMqConstants.AMQP_DEMO_EXCHANGE, AmqpMqConstants.AMQP_DEMO_ROUTING_KEY, message);
+// 静态方式（非 Spring Bean 环境），签名同为 (exchange, routingKey, message)
+MqUtils.send("amqp-biz-message-exchange", "amqp-biz-message-routing-key", message);
+MqUtils.sendDelayed("amqp-biz-message-exchange", "amqp-biz-message-routing-key", message, 30000L);
 ```
 
-- **消费者**：继承 `AbstractMqConsumer` 并加 `@RabbitListener`，实现 `process()`，见 `AmqpDemoConsumer`
+- **消费者**：继承 `AbstractMqConsumer<T>`，加 `@RabbitListener` 监听队列并调用 `handleMessage(message, Xxx.class)`，实现 `process(payload, message)`；幂等检查与反序列化由基类统一处理，真实示例见 `BizMessageConsumer`（落库 + SSE）与 `BizMessageDlxConsumer`（死信记录）
 
 **死信队列与重试机制**：
 
 1. 消费异常时，`AbstractMqConsumer` 抛出异常 → 容器 `RetryTemplate` 按 `consumer.max-attempts`（默认 3 次）自动重试，重试间隔按 `initial-interval`/`multiplier`/`max-interval` 指数退避；
 2. 重试耗尽后仍失败，容器拒绝消息且不重新入队（`setDefaultRequeueRejected(false)`）；
-3. 队列声明了 `x-dead-letter-exchange`（见 `AmqpMqConfig` 的 `amqp-demo-queue`），失败消息被路由到 `amqp-demo-dlx-exchange` → `amqp-demo-dlx-queue`，由 `AmqpDemoDlxConsumer` 接收并记录/告警。
+3. 队列声明了 `x-dead-letter-exchange`（见 `BizMessageMqConfig` 的 `amqp-biz-message-queue`），失败消息被路由到 `amqp-biz-message-dlx-exchange` → `amqp-biz-message-dlx-queue`，由 `BizMessageDlxConsumer` 接收并记录/告警。
 
-> 延迟消息依赖 `delay.<exchange>` 交换机与 TTL 死信队列的声明，见 `AmqpMqConfig`。
+> 延迟消息依赖 `delay.<exchange>` 交换机与 TTL 死信队列的声明：`MqProducer.sendDelayed` 自动发往 `delay.` + 传入的 exchange，业务侧可参考 `BizMessageMqConfig` 声明延迟交换机/队列与 TTL 到期后的死信转发绑定（常量见 `BizMessageMqConstants`）。
 
 ### 业务落地：消息通知（站内信 + SSE）
 
@@ -351,50 +355,6 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 
 ---
 
-## AI 智能客服（yuex-ai）
-
-> 接入 OpenAI 兼容协议的大模型对话 + 本地知识库检索，先支撑「系统使用答疑」，后期在此之上扩展智能客服。
-> 完整设计、RAG 打分公式、安全说明与扩展方向见 [`docs/ai-module-2026-12-04.md`](docs/ai-module-2026-12-04.md)。
-
-| 能力 | 说明 |
-|------|------|
-| 多轮对话 | 会话与消息落库，默认带最近 10 轮历史；会话按 `user_id` 隔离，越权读/删一律拒绝 |
-| 流式输出 | SSE：`conversation` → `reference`（可选）→ `delta`×N → `done`，失败推 `error`；客户端断开时把已生成部分内容以 `status=1` 落库 |
-| 知识库检索 | 知识文档保存时自动切片（≤400 字/块），提问时按 IDF 加权关键词召回，命中切片拼进系统提示词并随回答返回引用 |
-| 配置管理 | 地址、密钥、模型、提示词、采样/召回参数存 `biz_ai_config`（一场景一行，管理端「AI 配置」维护）；功能总开关 `ai.enabled` 在参数设置 |
-| 换厂商不改代码 | DeepSeek / 通义千问兼容模式 / 硅基流动 / Ollama / OpenAI 均走 `POST {base_url}/v1/chat/completions`，只改「AI 配置」 |
-| 双端接口 | 管理端 `/ai/**`；用户端 `/client/ai/**`（`@SaCheckLogin`，散户与企业用户都可用） |
-
-**启用步骤**：全量安装脚本 **V5** 已包含 5 张 `biz_ai_*` 表、一条默认配置和 AI 菜单（存量库升级见「快速开始」第 3 步）→ 进「AI 配置」填 `api_key`（按需改模型/提示词/召回参数）→ 参数设置里把 `ai.enabled` 改成 `true` →（可选）录入知识库或执行 `script/demo/20261204_all_demo.sql`。
-
-**配置**：模型参数全部在 `biz_ai_config`（`config_name`/`scene`/`base_url`/`api_key`/`model`/`system_prompt`/`temperature`/`max_tokens`/`history_rounds`/`request_timeout`/`rag_enabled`/`rag_top_k`/`rag_min_score`/`is_default`/`status`），按场景各配一套，请求 `scene` 未命中时回落到 `is_default=Y` 的配置；`sys_config` 只保留总开关 `ai.enabled`。改完即时生效，无需重启。
-
-**接口**：
-
-| 方法 | 路径（管理端 / 用户端同构） | 说明 |
-|------|------------------------------|------|
-| POST | `/ai/chat` | 非流式问答 |
-| POST | `/ai/chat/stream` | 流式问答（`text/event-stream`） |
-| GET | `/ai/status` | 功能状态（开关、密钥是否已配置、模型、召回开关） |
-| GET | `/ai/conversation/list` | 我的会话列表 |
-| GET | `/ai/conversation/{id}/messages` | 会话消息（正序，最多 200 条） |
-| DELETE | `/ai/conversation/{ids}` | 删除我的会话（逻辑删除，含消息） |
-| GET/POST/PUT/DELETE | `/ai/config/**` | AI 配置维护（权限点 `ai:config:*`，一场景一行） |
-| GET/POST/PUT/DELETE | `/ai/knowledge/**` | 知识库维护（权限点 `ai:knowledge:*`），`POST /ai/knowledge/rebuildChunks` 重建切片 |
-
-**权限点**：`ai:config:list/query/add/edit/remove`、`ai:knowledge:list/query/add/edit/remove`，需在菜单管理里配置后才会授予非超管角色；对话接口不占权限点（登录即可用，数据按用户隔离）。
-
-**前端页面**（姊妹仓库 `YueX-front`）：
-
-- 管理端 `plus-ui`：`src/views/ai/chat/index.vue`（智能对话，流式接收）、`src/views/ai/config/index.vue`（AI 配置）、`src/views/ai/knowledge/index.vue`（知识库），API 在 `src/api/ai/`；
-- 用户端 `plus-ui-client`：`src/views/ai/chat/index.vue`（移动端适配的智能助手，路由 `/ai/chat`，顶部导航「智能助手」+ 首页快捷卡片进入），API 在 `src/api/ai/chat/`，请求默认带 `scene=customer_service`（未配置该场景时后端回落默认配置）。
-
-管理端菜单由增量脚本第 9 段插入（AI 助手目录 + 3 个页面 + 8 个按钮，并授予「管理员」角色），**执行 SQL 后重新登录或刷新页面**即可看到；用户端是静态路由，无需配菜单。
-
-> ⚠️ `api_key` 明文存 `biz_ai_config`，生产只给必要管理员授予「AI 配置」菜单权限；对外客服场景需先确认模型厂商的数据合规，并在提示词中要求用户不要粘贴密码、证件号。
-
----
-
 ## 数据库表规范
 
 > **业务表命名规范**: 业务模块（非 `yuex-system`）新增数据库表，表名**必须以 `biz_` 开头**（如 `biz_contractor`、`biz_contractor_user`），与系统核心表 `sys_*` 区分；实体类、Mapper、Service 等 Java 类命名不受此限制。
@@ -453,19 +413,7 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | 节点活配置保护 | 定义存在进行中实例时，`flowNode.edit` 只允许改名称/备注；审批人/排序/条件等配置必须走「新增版本」 |
 | 重新审批入口 | 新增 `POST /flow/reApprove`，语义为「已通过的流程在业务数据变更后重走一轮」，前端可用 |
 | 撤销锁键 | 撤销统一按 `instanceId` 加锁（按业务撤销的接口先查实例再按实例撤销），与审批动作同一把锁，避免并发丢失更新 |
-| 增量脚本 | 索引与字段加宽见 `script/sql/20261204_flow_audit_fix.sql`；唯一约束需先查重再手工加（脚本末尾附检查 SQL） |
-
-### yuex-ai 管理的数据库表 (5 张)
-
-| 表名 | 实体类 | 说明 |
-|------|--------|------|
-| `biz_ai_config` | `AiConfig` | AI 配置表（一场景一行：`base_url`/`api_key`/`model`/`system_prompt`/采样与召回参数；`is_default=Y` 是场景未命中时的回落配置；逻辑删除，场景唯一靠应用层校验） |
-| `biz_ai_conversation` | `AiConversation` | AI 会话表（按 `user_id` 隔离；`scene` 决定用哪套配置；`message_count` / `last_message_time` 供列表展示） |
-| `biz_ai_message` | `AiMessage` | AI 消息表（`role` = system/user/assistant；`status=1` 表示模型报错或客户端断开，`error_msg` 记原因；`ref_json` 存知识库引用——列名避开 MySQL 保留字 `references`；token 与耗时用于成本排查） |
-| `biz_ai_knowledge` | `AiKnowledge` | 知识库文档表（管理员录入原文，保存时自动切片并回写 `chunk_count`；停用后不参与召回） |
-| `biz_ai_knowledge_chunk` | `AiKnowledgeChunk` | 知识库切片表（**无逻辑删除**：保存时按 `knowledge_id` 物理删除重建，避免堆积；冗余 `title`/`keywords` 供召回打分免联表） |
-
-> 建表、初始配置与总开关已折叠进全量安装脚本 `ry_vue_5.X.sql`（基线 **V5**）；演示知识库在 `script/demo/20261204_all_demo.sql`（勿在生产执行）。详细设计见 `docs/ai-module-2026-12-04.md`。
+| 增量脚本 | 索引与字段加宽见 `script/sql/20261204_flow_audit_fix.sql`（PostgreSQL 版：`script/sql/postgres/postgres_20261204_flow_audit_fix.sql`）；唯一约束需先查重再手工加（脚本末尾附检查 SQL） |
 
 ---
 
@@ -959,23 +907,6 @@ RegexConstants.PHONE            // 手机号
 ```java
 FlowNotifyConstants.FLOW_TODO_URL            // PC 流程待办页 /flow/flowTodo（通知审批人看新任务）
 FlowNotifyConstants.FLOW_INITIATED_URL       // PC 我的发起页 /flow/flowInitiated（通知发起人看结果）
-```
-
-### `AiConstants` — AI 模块参数键与限制
-
-`cn.yuex.ai.constant`，`sys_config` 只保留功能总开关，其余模型参数在 `biz_ai_config` 表；
-这里放默认值（配置表字段为空时兜底）、SSE 事件名与业务限制。
-
-```java
-AiConstants.CONFIG_KEY_ENABLED               // ai.enabled（唯一留在 sys_config 的开关）
-AiConstants.DEFAULT_BASE_URL                 // 默认服务地址 https://api.deepseek.com
-AiConstants.DEFAULT_MODEL                    // 默认模型 deepseek-chat
-AiConstants.DEFAULT_SYSTEM_PROMPT            // 内置客服人设（配置表 system_prompt 为空时使用）
-AiConstants.YES / NO                         // 是否标记（复用字典 sys_yes_no）
-AiConstants.STATUS_ENABLED / STATUS_DISABLED // 启用/停用（复用字典 sys_normal_disable）
-AiConstants.SSE_EVENT_CONVERSATION           // SSE 事件：会话建立（conversation/reference/delta/done/error）
-AiConstants.CONTENT_MAX_LENGTH               // 单条提问最大 4000 字
-AiConstants.CHUNK_MAX_LENGTH                 // 知识切片最大 400 字
 ```
 
 ---
@@ -1565,8 +1496,6 @@ if (user == null) {
 | `ExtFieldType` | `biz.flow.enums` | 拓展字段类型: TEXT / IMAGE / FILE / JSON |
 | `HistoryAction` | `biz.flow.enums` | 历史操作类型: SUBMIT(发起) / RESUBMIT(重新提交) / APPROVE(通过) / REJECT(驳回) / TRANSFER(转办) / CANCEL(撤销) |
 | `FlowBusinessType` | `biz.flow.enums` | 流程业务类型：当前模板未接入流程业务类型，枚举值已清空、保留 `code`/`info` 字段骨架与 `ofCode()`（字典 `biz_flow_business_type` 类型保留、数据清空） |
-| `AiMessageRole` | `ai.enums` | AI 消息角色: SYSTEM(系统) / USER(用户) / ASSISTANT(助手)，取值与 OpenAI 协议 `role` 一致直接透传 |
-| `AiMessageStatus` | `ai.enums` | AI 消息状态: SUCCESS(成功) / FAILED(失败：模型报错或客户端提前断开) |
 
 ---
 
@@ -1574,16 +1503,17 @@ if (user == null) {
 
 ### 后端 profile
 
-| Profile | 说明 | MySQL | Redis | SnailJob |
-|---------|------|-------|-------|----------|
-| `dev`（Maven 默认） | 开发环境 | `8.145.57.225:3687/yuex-vue` | localhost:6379 | 关闭 |
+| Profile | 说明 | 数据库 | Redis | SnailJob |
+|---------|------|--------|-------|----------|
+| `dev`（Maven 默认） | 开发环境 | PostgreSQL 17.12：`123.57.110.52:5432/postgres`（MySQL 配置保留注释） | localhost:6379 | 关闭 |
 | `prod` | 生产环境 | `localhost:3306/ry-vue` ⚠️ 上游模板未改 | localhost:6379 | 开启 |
 | `local` | ⚠️ 不可用，见下 | — | — | — |
 
 > - Profile 由 Maven 资源过滤 `@profiles.active@` 注入（`application.yml`），`dev` 经 `pom.xml` 的 `<activeByDefault>true</activeByDefault>` 生效。
 > - **`local` 不可用**：`pom.xml` 中定义了该 profile，但 `yuex-admin/src/main/resources/` 下**没有 `application-local.yml`**，激活后会因找不到配置而启动失败。
 > - **`prod` 的数据源仍是上游模板**（`localhost:3306/ry-vue`，`root/root`），未接真实库，上生产前必须替换。
-> - ⚠️ `dev` 直连公网库且为明文弱口令（`ccsa`/`ccsa`，写在 `application-dev.yml` 中并已纳入版本控制），建议改为环境变量注入。
+> - ⚠️ `dev` 直连公网 PostgreSQL 且为明文弱口令（`root`/`abc123456`，写在 `application-dev.yml` 中并已纳入版本控制），建议改为环境变量注入。
+> - `dev` 的 MySQL 数据源（`master`）已注释保留；切换时取消注释、将 `primary` 改回 `master`，并确认驱动依赖与 MySQL 脚本已执行。SnailJob 服务端 dev 配置同样指向 PostgreSQL（`yuex-extend/yuex-snailjob-server`）。
 
 ---
 
@@ -1608,21 +1538,42 @@ java -jar target/yuex-admin.jar
 
 ### 数据库支持
 
-仅支持 MySQL 8.0。`script/sql/` 下的主库 MySQL 方言脚本：
+主库同时维护 **MySQL 8.0** 与 **PostgreSQL 17.12** 两套方言脚本：**MySQL 为基线，PostgreSQL 脚本由 MySQL 基线同步**，两套脚本的结构、索引、注释与种子数据逐项对齐。
+
+**MySQL 8.0（prod / 存量库）** —— `script/sql/`：
 
 | 脚本 | 内容 |
 |------|------|
-| `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V5**，39 张表：结构 + 最基础系统种子数据 + AI 初始配置；不含业务数据与演示数据） |
-| `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_job` / `sj_system_user` 4 张配置表带数据） |
+| `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V5**，2026-12-17 修订：移除 AI 模块、示例模块与演示数据；**32 张表**：结构 + 最基础系统种子数据；不含业务数据） |
+| `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_system_user` 3 张配置表带数据） |
 | `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V5 后也要执行 |
 
-> **演示数据独立存放，不属于主库安装/增量脚本**：统一在 `script/demo/20261204_all_demo.sql`，仅在开发/演示库按需执行（**勿在生产执行**），可重复执行。内容分两部分：
-> ① 流程审批演示：普通用户角色（`normal_user`）+ 三个测试账号 `flowtest/flowtest2/flowtest3`（密码均 `Flow@123456`）+「请假审批」与「请假审批（会签/或签演示）」两个流程定义 + 5 条演示实例（待办/已驳回/会签中/或签中/或签完成）+ 演示任务拓展（json/image/file/text 四种）；执行后若字典缓存未刷新，清 Redis key `sys_dict` 或在「字典管理」点刷新缓存；演示图片/文本附件在 `plus-ui/public/demo/`。
-> ② AI 知识库演示：5 篇系统使用说明（正文不足 400 字各 1 个切片）；导入后如需按最新切片规则重算，调 `POST /ai/knowledge/rebuildChunks`。
+**PostgreSQL 17.12（dev 默认）** —— `script/sql/postgres/`：
 
-> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V5** —— 在 V4（V3 + `20261203`：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色、清空业务类型字典数据、多级配置增加全局唯一 `config_key`）基础上，又折叠了 `20261204_ai_module` 增量：AI 智能客服 5 张 `biz_ai_*` 表 + `sys_config` 总开关 `ai.enabled` + 「AI 助手」菜单与 `ai:config:*` / `ai:knowledge:*` 权限点（并授予「管理员」角色）+ 一条密钥为空的默认 AI 配置。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**V5 之后新增的变更（如 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本**。
+| 脚本 | 内容 |
+|------|------|
+| `postgres_ry_vue_5.X.sql` | 应用库全量安装脚本（与 MySQL V5 逐项对齐：32 张表、索引、注释、种子数据） |
+| `postgres_20261204_flow_audit_fix.sql` | 对应 MySQL 增量的 PostgreSQL 版：字段加宽 + 排序索引；唯一约束以注释形式给出（需先查重） |
+| `postgres_ry_job.sql` | SnailJob schema（与 MySQL V1 对齐：23 张 `sj_*` 表；仅 3 张配置表带种子数据；identity 起始值与 `ON UPDATE` 触发器还原 MySQL 语义） |
 
-> 仓库中**不存在** Oracle / PostgreSQL / SQL Server 的建表脚本（CLAUDE.md 规则 6 明确「仅保留 MySQL 方言」）。
+执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_ry_job.sql`；执行后应用库 32 张 + SnailJob 23 张，共 55 张表。dev 连接参数见 `yuex-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
+
+> **PostgreSQL 方言差异**（详见各脚本文件头）：
+> - `tinyint(1)` → `boolean`（`sys_role.menu_check_strictly` / `dept_check_strictly`），`tinyint` → `smallint`，`datetime`/`timestamp(3)` → `timestamp`/`timestamp(3)`，`text/mediumtext/longtext` → `text`，`decimal` → `numeric`，`bigint unsigned` → `bigint`；
+> - `sys_notice.notice_content` 在 Java 实体中为 `String`，PG 侧映射为 `text`（不把 MySQL 的 `longblob` 机械映射为 `bytea`，避免 `StringTypeHandler` 写入报错）；
+> - SnailJob 自增主键改为 `GENERATED BY DEFAULT AS IDENTITY` 并保留 MySQL `AUTO_INCREMENT` 起始值（如 `sj_job_task_batch` 10467、`sj_server_node` 17、`sj_job_summary` 13）；`ON UPDATE CURRENT_TIMESTAMP` 用 `BEFORE UPDATE` 触发器还原；
+> - PostgreSQL 索引/约束名需在 schema 内全局唯一：跨表重名的索引（如 `idx_create_dt`、`idx_definition`）加表名前缀（如 `idx_sj_job_create_dt`、`idx_biz_flow_instance_definition`），`sys_dict_type` 的唯一键 `dict_type` 命名为 `uk_sys_dict_type_dict_type`，其余保持 MySQL 名称；
+> - 基线脚本在事务中执行、面向空库首次安装；PG 脚本已按「表/列/类型/可空/默认值/注释/索引/约束/identity 起始值/触发器/种子数据」与 MySQL 基线逐项核对。
+> - 代码生成器的数据源下拉取自 `GET /tool/gen/getDataNames`（dev 仅注册 `postgres`，返回 `["postgres"]`）；`application-dev.yml` 开启了 `strict: true`，若前端仍传旧值 `master` 或 `gen_table.data_name` 存有旧值，会抛 `CannotFindDataSourceException`，需前端改用接口返回值或清理旧 `gen_table` 行。
+
+> **应用侧 PG 兼容**（dev 默认 PostgreSQL）：
+> - `yuex-admin/pom.xml` 同时保留 MySQL 与 PostgreSQL JDBC 驱动（`org.postgresql:postgresql` 版本由 Spring Boot BOM 管理）；`yuex-generator/pom.xml` 启用 `anyline-data-jdbc-postgresql`，代码生成器才能读取 PG 元数据；
+> - 流程链路鉴权里 `candidate_ids` 的逗号串匹配改用 `DataBaseHelper.findInSet()`（MySQL 走 `find_in_set`，PostgreSQL 走 `strpos`），不硬编码 MySQL 专用函数；
+> - SnailJob 服务端 dev 配置同样指向该 PostgreSQL 库（详见「后端 profile」说明）。
+
+> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V5**（2026-12-04 整理；**2026-12-17 修订**）—— 在 V4（V3 + `20261203`：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色、清空业务类型字典数据、多级配置增加全局唯一 `config_key`）基础上，折叠了流程条目判定表、节点 `pick_assignee`、`app.version`、初始密码强制修改开关等增量；**2026-12-17 修订移除 AI 模块、示例模块与全部演示数据（演示脚本、演示实例与测试账号不再随仓库分发），应用表 39 -> 32 张**。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**除本次基线修订外，V5 之后新增的变更（如 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本；PostgreSQL 侧同步维护对应增量（`script/sql/postgres/postgres_20261204_flow_audit_fix.sql`），并保持与 MySQL 基线逐项对齐**。
+
+> 仓库中**不存在** Oracle / SQL Server 的建表脚本；PostgreSQL 脚本仅用于 dev（`script/sql/postgres/`）且与 MySQL 基线同步维护。
 
 ---
 
@@ -1648,9 +1599,7 @@ java -jar target/yuex-admin.jar
 | API 文档 | `yuex-common-doc` | SpringDoc 自动生成 (按模块分组)       |
 | 服务监控 | `yuex-monitor-admin` | Spring Boot Admin 集群监控            |
 | 缓存监控 | `yuex-system` | Redis 缓存信息查询                    |
-| 使用案例 | `yuex-demo` | 框架功能演示                          |
 | 审批流 | `yuex-biz` | 流程定义/节点、待办/已办/我的发起、会签/或签/转办/重提、站内信通知、审批任务拓展 |
-| AI 智能客服 | `yuex-ai` | 大模型多轮对话（SSE 流式）、会话留存、知识库切片与关键词召回（RAG）、引用来源；管理端/用户端双接口 |
 
 ---
 
@@ -1670,12 +1619,12 @@ java -jar target/yuex-admin.jar
 
 | 项 | 现状 |
 |---|---|
-| 代码规模 | 642 个 Java 文件；24 个 `yuex-common-*` 子模块；5 个业务模块；34 张应用表 + 23 张 SnailJob 表 |
+| 代码规模 | 591 个 Java 文件；24 个 `yuex-common-*` 子模块；4 个业务模块；32 张应用表 + 23 张 SnailJob 表 |
 | 测试 | 仅 `yuex-admin` 下 4 个示例单测；`yuex-system` / `yuex-biz` 无单测，流程无集成测试 |
 | 编译 | `mvn -pl yuex-admin -am -DskipTests compile` 通过；`mvn test` 仅覆盖示例测试 |
 | 流程模块 | P0/P1 审计问题已修复；会签/或签/转办/重提/通知可用；业务接入、App 端、客户端接口尚未落地 |
 | 配置 | dev/prod 的数据库、Redis、JWT、RSA/SM2 私钥仍在 yml 中 |
-| TODO/FIXME | 约 38 处（流程状态回写、认证策略、演示模块等） |
+| TODO/FIXME | 约 14 处（流程状态回写、认证策略、MQ 回调等） |
 | 文档 | 流程模块梳理/修复记录见 [`docs/flow-module-2026-12-04.md`](docs/flow-module-2026-12-04.md) |
 
 ### 优化建议（按优先级）
@@ -1690,10 +1639,10 @@ java -jar target/yuex-admin.jar
 | **P2** | 流程核心类过大 | `BizFlowServiceImpl` 约 1443 行，命令/查询/建链/SpEL/通知编排混在一起 | 拆 `FlowCommandService` / `FlowQueryService` / `FlowChainBuilder`，先补测试再拆 |
 | **P2** | 流程范围扩展 | 无并行网关、加签/减签、抄送、委托、超时提醒、表单字段权限 | 按业务优先级分批；超时提醒可先用 SnailJob 扫 `assign_time`；复杂并行再评估 Flowable/Camunda |
 | **P2** | 观测性 | 只有操作日志与请求耗时日志；无业务指标/告警 | 增加流程耗时、待办堆积、通知失败、MQ 死信等指标与告警 |
+| **P2** | 双数据库脚本同步 | dev 默认 PostgreSQL 17.12，prod/存量库仍 MySQL；PG 脚本由 MySQL 基线同步维护 | 每次结构/字典变更同时更新 `script/sql/` 与 `script/sql/postgres/` 两套脚本并回归 dev PG；评估 MySQL 大小写不敏感与 PG 默认大小写敏感的差异（如 `LIKE`/用户名匹配） |
 | **P3** | CI/依赖治理 | 无 CI 配置；依赖版本靠人工维护 | 加 CI（后端 `mvn compile`/`test` + 前端 `npm run build:prod`），定期做依赖漏洞与版本检查 |
-| **P3** | 演示数据 | 已与主库 SQL 分离到 `script/demo/` | 保持该边界；演示脚本只允许在开发/演示库执行 |
 
-> 维护约定：`script/sql/` 只放主库安装/增量脚本；演示数据只放 `script/demo/`；流程行为变更必须同步 README「流程引擎行为约定」与 `docs/flow-module-2026-12-04.md`。
+> 维护约定：`script/sql/` 只放主库安装/增量脚本（MySQL 基线，`postgres/` 为 PostgreSQL 方言镜像）；流程行为变更必须同步 README「流程引擎行为约定」与 `docs/flow-module-2026-12-04.md`。
 
 ---
 

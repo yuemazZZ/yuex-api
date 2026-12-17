@@ -332,19 +332,7 @@
 
             <dependency>
                 <groupId>cn.yuex</groupId>
-                <artifactId>yuex-demo</artifactId>
-                <version>${revision}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>cn.yuex</groupId>
                 <artifactId>yuex-biz</artifactId>
-                <version>${revision}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>cn.yuex</groupId>
-                <artifactId>yuex-ai</artifactId>
                 <version>${revision}</version>
             </dependency>
 

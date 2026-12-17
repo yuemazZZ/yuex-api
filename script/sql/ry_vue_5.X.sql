@@ -1,17 +1,16 @@
 -- ----------------------------
 -- YueX 安全生产管理系统 —— 全量安装脚本（MySQL 8.0，main 分支）
--- 基线版本：V5（2026-12-04 整理）
--- 内容：main 分支所需全部 39 张表结构（已折叠 V2 之后的全部增量脚本）；
+-- 基线版本：V5（2026-12-04 整理；2026-12-17 修订）
+-- 修订说明：移除 AI 智能客服模块（5 张 biz_ai_* 表、AI 菜单/权限、ai.enabled 配置）与示例模块 yuex-demo（test_demo/test_tree 表、测试菜单），应用表 39 -> 32 张；并移除全部演示数据。
+-- 内容：main 分支所需全部 32 张表结构（已折叠 V2 之后的全部增量脚本）；
 --       种子数据只保留最基础系统数据：根部门 100、admin 用户、超级管理员/管理员/散户角色，
---       以及通用菜单/字典/参数/OSS/客户端/常用功能配置、AI 初始配置；不含业务数据与演示数据。
+--       以及通用菜单/字典/参数/OSS/客户端/常用功能配置；不含业务数据。
 -- 已折叠增量：20261021 流程条目判定表、20261026 流程节点 pick_assignee、
 --             20261117 移动端版本策略参数 app.version、20261127 初始密码强制修改开关、
---             20261203 清理死菜单并内置管理员/散户角色、多级配置 config_key、
---             20261204 AI 智能客服（5 张 biz_ai_* 表 + ai.enabled 开关 + AI 助手菜单权限）。
+--             20261203 清理死菜单并内置管理员/散户角色、多级配置 config_key。
 -- 不含日志类与运行态数据：sys_oper_log / sys_logininfor / sys_oss / gen_table / gen_table_column。
 -- SnailJob 调度表另见 ry_job.sql。
 -- 本脚本用于「空库首次安装」；后续结构变更仍按 script/sql/20YYMMDD_*.sql 增量脚本演进。
--- 演示数据统一见 script/demo/20261204_demo.sql（独立文件，勿在生产执行）。
 -- ----------------------------
 
 SET NAMES utf8mb4;
@@ -201,7 +200,6 @@ CREATE TABLE `sys_menu` (
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (1, '系统管理', 0, 48, 'system', null, '', 1, 0, 'M', '0', '0', '', 'system', 100, 1, '2026-08-12 11:31:11', 1, '2026-09-07 17:14:04', '系统管理目录');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (2, '系统监控', 0, 49, 'monitor', null, '', 1, 0, 'M', '0', '0', '', 'monitor', 100, 1, '2026-08-12 11:31:11', 1, '2026-09-07 17:13:48', '系统监控目录');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (3, '系统工具', 0, 50, 'tool', null, '', 1, 0, 'M', '0', '0', '', 'tool', 100, 1, '2026-08-12 11:31:11', 1, '2026-09-07 17:12:59', '系统工具目录');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (5, '测试菜单', 0, 51, 'demo', null, '', 1, 0, 'M', '1', '1', '', 'star', 100, 1, '2026-08-12 11:31:11', 1, '2026-09-07 17:13:14', '测试菜单');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (100, '用户管理', 1, 1, 'user', 'system/user/index', '', 1, 0, 'C', '0', '0', 'system:user:list', 'user', 100, 1, '2026-08-12 11:31:11', null, null, '用户管理菜单');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (101, '角色管理', 1, 2, 'role', 'system/role/index', '', 1, 0, 'C', '0', '0', 'system:role:list', 'peoples', 100, 1, '2026-08-12 11:31:11', null, null, '角色管理菜单');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (102, '菜单管理', 1, 3, 'menu', 'system/menu/index', '', 1, 0, 'C', '0', '0', 'system:menu:list', 'tree-table', 100, 1, '2026-08-12 11:31:11', null, null, '菜单管理菜单');
@@ -325,22 +323,6 @@ insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component,
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (2101592458552754180, '多级配置修改', 2101592458552754177, 3, '#', '', null, 1, 0, 'F', '0', '0', 'system:configTree:edit', '#', 100, 1, '2026-09-20 16:41:34', null, null, '');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (2101592458552754181, '多级配置删除', 2101592458552754177, 4, '#', '', null, 1, 0, 'F', '0', '0', 'system:configTree:remove', '#', 100, 1, '2026-09-20 16:41:34', null, null, '');
 insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (2101592458552754182, '多级配置导出', 2101592458552754177, 5, '#', '', null, 1, 0, 'F', '0', '0', 'system:configTree:export', '#', 100, 1, '2026-09-20 16:41:34', null, null, '');
-
--- ----------------------------
--- AI 智能客服：顶级目录 + 3 个页面 + 8 个按钮权限
--- ----------------------------
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000001, 'AI 助手', 0, 52, 'ai', null, null, 1, 0, 'M', '0', '0', '', 'message', 100, 1, '2026-12-04 10:00:00', null, null, 'AI 智能客服');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000002, '智能对话', 920000000000000001, 1, 'chat', 'ai/chat/index', null, 1, 0, 'C', '0', '0', '', 'message', 100, 1, '2026-12-04 10:00:00', null, null, 'AI 多轮对话（SSE 流式）');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000003, 'AI 配置', 920000000000000001, 2, 'config', 'ai/config/index', null, 1, 0, 'C', '0', '0', 'ai:config:list', 'edit', 100, 1, '2026-12-04 10:00:00', null, null, '模型/密钥/提示词/召回参数维护');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000004, '知识库', 920000000000000001, 3, 'knowledge', 'ai/knowledge/index', null, 1, 0, 'C', '0', '0', 'ai:knowledge:list', 'documentation', 100, 1, '2026-12-04 10:00:00', null, null, '智能客服知识文档与切片');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000005, 'AI配置查询', 920000000000000003, 1, '#', '', null, 1, 0, 'F', '0', '0', 'ai:config:query', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000006, 'AI配置新增', 920000000000000003, 2, '#', '', null, 1, 0, 'F', '0', '0', 'ai:config:add', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000007, 'AI配置修改', 920000000000000003, 3, '#', '', null, 1, 0, 'F', '0', '0', 'ai:config:edit', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000008, 'AI配置删除', 920000000000000003, 4, '#', '', null, 1, 0, 'F', '0', '0', 'ai:config:remove', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000009, '知识库查询', 920000000000000004, 1, '#', '', null, 1, 0, 'F', '0', '0', 'ai:knowledge:query', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000010, '知识库新增', 920000000000000004, 2, '#', '', null, 1, 0, 'F', '0', '0', 'ai:knowledge:add', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000011, '知识库修改', 920000000000000004, 3, '#', '', null, 1, 0, 'F', '0', '0', 'ai:knowledge:edit', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query_param, is_frame, is_cache, menu_type, visible, status, perms, icon, create_dept, create_by, create_time, update_by, update_time, remark) values (920000000000000012, '知识库删除', 920000000000000004, 4, '#', '', null, 1, 0, 'F', '0', '0', 'ai:knowledge:remove', '#', 100, 1, '2026-12-04 10:00:00', null, null, '');
 
 -- ----------------------------
 -- 7、用户和角色关联表
@@ -587,7 +569,6 @@ insert into sys_config (config_id, config_name, config_key, config_value, config
 insert into sys_config (config_id, config_name, config_key, config_value, config_type, create_dept, create_by, create_time, update_by, update_time, remark) values (11, 'OSS预览列表资源开关', 'sys.oss.previewListResource', 'true', 'Y', 100, 1, '2026-08-12 11:31:14', null, null, 'true:开启, false:关闭');
 insert into sys_config (config_id, config_name, config_key, config_value, config_type, create_dept, create_by, create_time, update_by, update_time, remark) values (12, '移动端版本策略', 'app.version', '{"android":{"minCode":0,"versionName":"1.0.0","url":""},"ios":{"minCode":0,"versionName":"1.0.0","url":""},"h5":{"minCode":0}}', 'N', 100, 1, '2026-11-17 10:00:00', null, null, '低于 minCode 的客户端强制更新；minCode=0 表示该平台不强制');
 insert into sys_config (config_id, config_name, config_key, config_value, config_type, create_dept, create_by, create_time, update_by, update_time, remark) values (13, '用户管理-初始密码强制修改开关', 'sys.user.forceChangeInitPwd', 'true', 'Y', 100, 1, '2026-11-27 10:00:00', null, null, 'true：登录密码为初始密码时强制先修改；false：不强制（参数设置页可改）');
-insert into sys_config (config_id, config_name, config_key, config_value, config_type, create_dept, create_by, create_time, update_by, update_time, remark) values (14, 'AI助手-功能开关', 'ai.enabled', 'false', 'Y', 100, 1, '2026-12-04 10:00:00', null, null, 'true 开启，false 关闭；模型/密钥等参数在「AI 配置」菜单维护');
 
 -- ----------------------------
 -- 15、系统访问记录
@@ -769,50 +750,11 @@ insert into sys_client (id, client_id, client_key, client_secret, grant_type, de
 insert into sys_client (id, client_id, client_key, client_secret, grant_type, device_type, active_timeout, timeout, status, del_flag, create_dept, create_by, create_time, update_by, update_time) values (2, '428a8310cd442757ae699df5d894f051', 'app', 'app123', 'password,sms,social', 'android', 1800, 604800, '0', '0', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17');
 
 -- ----------------------------
--- 22、测试单表
--- ----------------------------
-CREATE TABLE `test_demo` (
-  `id` bigint NOT NULL COMMENT '主键',
-  `dept_id` bigint DEFAULT NULL COMMENT '部门id',
-  `user_id` bigint DEFAULT NULL COMMENT '用户id',
-  `order_num` int DEFAULT '0' COMMENT '排序号',
-  `test_key` varchar(255) DEFAULT NULL COMMENT 'key键',
-  `value` varchar(255) DEFAULT NULL COMMENT '值',
-  `version` int DEFAULT '0' COMMENT '版本',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `create_by` bigint DEFAULT NULL COMMENT '创建人',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新人',
-  `del_flag` int DEFAULT '0' COMMENT '删除标志',
-  PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='测试单表';
-
--- ----------------------------
--- 23、测试树表
--- ----------------------------
-CREATE TABLE `test_tree` (
-  `id` bigint NOT NULL COMMENT '主键',
-  `parent_id` bigint DEFAULT '0' COMMENT '父id',
-  `dept_id` bigint DEFAULT NULL COMMENT '部门id',
-  `user_id` bigint DEFAULT NULL COMMENT '用户id',
-  `tree_name` varchar(255) DEFAULT NULL COMMENT '值',
-  `version` int DEFAULT '0' COMMENT '版本',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `create_by` bigint DEFAULT NULL COMMENT '创建人',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新人',
-  `del_flag` int DEFAULT '0' COMMENT '删除标志',
-  PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='测试树表';
-
--- ----------------------------
 -- 业务流程 / 消息模块
 -- ----------------------------
 
 -- ----------------------------
--- 24、流程定义表
+-- 22、流程定义表
 -- ----------------------------
 CREATE TABLE `biz_flow_definition` (
   `definition_id` bigint NOT NULL COMMENT '流程定义ID',
@@ -832,7 +774,7 @@ CREATE TABLE `biz_flow_definition` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='流程定义表';
 
 -- ----------------------------
--- 25、流程节点表
+-- 23、流程节点表
 -- ----------------------------
 CREATE TABLE `biz_flow_node` (
   `node_id` bigint NOT NULL COMMENT '节点ID',
@@ -857,7 +799,7 @@ CREATE TABLE `biz_flow_node` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='流程节点表';
 
 -- ----------------------------
--- 26、流程实例表
+-- 24、流程实例表
 -- ----------------------------
 CREATE TABLE `biz_flow_instance` (
   `instance_id` bigint NOT NULL COMMENT '流程实例ID',
@@ -885,7 +827,7 @@ CREATE TABLE `biz_flow_instance` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='流程实例表';
 
 -- ----------------------------
--- 27、流程任务表（实例节点，承载待办/已办/审批链路）
+-- 25、流程任务表（实例节点，承载待办/已办/审批链路）
 -- ----------------------------
 CREATE TABLE `biz_flow_task` (
   `task_id` bigint NOT NULL COMMENT '任务ID',
@@ -913,7 +855,7 @@ CREATE TABLE `biz_flow_task` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='流程任务表（实例节点，承载待办/已办/审批链路）';
 
 -- ----------------------------
--- 28、审批任务拓展表（审批时上传的图片/附件等拓展数据）
+-- 26、审批任务拓展表（审批时上传的图片/附件等拓展数据）
 -- ----------------------------
 CREATE TABLE `biz_flow_task_ext` (
   `ext_id` bigint NOT NULL COMMENT '拓展ID',
@@ -933,7 +875,7 @@ CREATE TABLE `biz_flow_task_ext` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='审批任务拓展表（审批时上传的图片/附件等拓展数据）';
 
 -- ----------------------------
--- 29、流程历史表
+-- 27、流程历史表
 -- ----------------------------
 CREATE TABLE `biz_flow_history` (
   `history_id` bigint NOT NULL COMMENT '历史ID',
@@ -959,7 +901,7 @@ CREATE TABLE `biz_flow_history` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='流程历史表';
 
 -- ----------------------------
--- 30、流程条目判定表（一行 = 某任务对某业务条目的一次同意 / 驳回）
+-- 28、流程条目判定表（一行 = 某任务对某业务条目的一次同意 / 驳回）
 -- ----------------------------
 CREATE TABLE `biz_flow_item_decision` (
     `decision_id` bigint NOT NULL COMMENT '判定记录ID',
@@ -981,7 +923,7 @@ CREATE TABLE `biz_flow_item_decision` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='流程条目判定表（一行 = 某任务对某业务条目的一次同意/驳回）';
 
 -- ----------------------------
--- 31、消息表（站内信，业务/流程消息通知）
+-- 29、消息表（站内信，业务/流程消息通知）
 -- ----------------------------
 CREATE TABLE `sys_message` (
   `message_id` bigint NOT NULL COMMENT '消息ID',
@@ -1010,7 +952,7 @@ CREATE TABLE `sys_message` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='消息表（站内信，业务/流程消息通知）';
 
 -- ----------------------------
--- 32、常用功能条目表
+-- 30、常用功能条目表
 -- ----------------------------
 CREATE TABLE `sys_quick_entry` (
   `entry_id` bigint NOT NULL COMMENT '条目ID',
@@ -1047,7 +989,7 @@ insert into sys_quick_entry (entry_id, entry_name, icon, path, link_type, perms,
 insert into sys_quick_entry (entry_id, entry_name, icon, path, link_type, perms, is_default, order_num, status, create_dept, create_by, create_time, update_by, update_time, remark, del_flag) values (9, '字典管理', null, '/system/dict', '0', 'system:dict:list', 'Y', 9, '0', 100, 1, '2026-09-13 17:00:00', null, null, '', '0');
 
 -- ----------------------------
--- 33、用户常用功能个性化表
+-- 31、用户常用功能个性化表
 -- ----------------------------
 CREATE TABLE `sys_user_quick_entry` (
   `id` bigint NOT NULL COMMENT '主键ID',
@@ -1065,7 +1007,7 @@ CREATE TABLE `sys_user_quick_entry` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='用户常用功能个性化表';
 
 -- ----------------------------
--- 34、多级配置表（配置树）
+-- 32、多级配置表（配置树）
 -- ----------------------------
 CREATE TABLE `sys_config_tree` (
   `id` bigint NOT NULL COMMENT '主键ID',
@@ -1088,138 +1030,6 @@ CREATE TABLE `sys_config_tree` (
   KEY `idx_config_type` (`config_type`) USING BTREE,
   UNIQUE KEY `uk_config_key` (`config_key`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='多级配置表（配置树）';
-
--- ----------------------------
--- 35、AI 配置表（一场景一行；功能总开关仍在 sys_config 的 ai.enabled）
--- ----------------------------
-CREATE TABLE `biz_ai_config` (
-  `config_id` bigint NOT NULL COMMENT '配置ID',
-  `config_name` varchar(100) NOT NULL COMMENT '配置名称（管理端展示用）',
-  `scene` varchar(50) NOT NULL DEFAULT 'default' COMMENT '使用场景（对应对话请求 scene，同一场景只应有一条未删除配置）',
-  `base_url` varchar(200) NOT NULL DEFAULT 'https://api.deepseek.com' COMMENT 'OpenAI 兼容服务地址（不带尾部斜杠）',
-  `api_key` varchar(500) DEFAULT '' COMMENT '密钥（Bearer Token），明文存储，请限制该菜单权限',
-  `model` varchar(100) DEFAULT 'deepseek-chat' COMMENT '模型名',
-  `system_prompt` text COMMENT '系统提示词（为空时用内置默认提示词）',
-  `temperature` decimal(3,2) DEFAULT '0.70' COMMENT '采样温度（0~2）',
-  `max_tokens` int DEFAULT '1024' COMMENT '单次回答最大 token 数',
-  `history_rounds` int DEFAULT '10' COMMENT '带入上下文的历史轮数（1 轮 = 1 问 + 1 答）',
-  `request_timeout` int DEFAULT '120' COMMENT '调用模型超时时间（秒）',
-  `rag_enabled` char(1) DEFAULT 'Y' COMMENT '知识库检索开关（Y是 N否，字典 sys_yes_no）',
-  `rag_top_k` int DEFAULT '4' COMMENT '知识库召回条数',
-  `rag_min_score` decimal(3,2) DEFAULT '0.25' COMMENT '知识库召回最低相关度（0~1）',
-  `is_default` char(1) DEFAULT 'N' COMMENT '是否默认配置（Y是 N否；场景未命中时回落到默认配置）',
-  `status` char(1) DEFAULT '0' COMMENT '状态（0启用 1停用，字典 sys_normal_disable）',
-  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_by` bigint DEFAULT NULL COMMENT '创建者',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新者',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志（0代表存在 1代表删除）',
-  PRIMARY KEY (`config_id`) USING BTREE,
-  KEY `idx_scene_status` (`scene`, `status`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='AI 配置表';
-
--- ----------------------------
--- 初始化-AI 配置表数据（默认配置，密钥为空；配好密钥后到参数设置开启 ai.enabled）
--- ----------------------------
-insert into biz_ai_config (config_id, config_name, scene, base_url, api_key, model, system_prompt, temperature, max_tokens, history_rounds, request_timeout, rag_enabled, rag_top_k, rag_min_score, is_default, status, remark, create_dept, create_by, create_time, update_by, update_time, del_flag) values
-(1, '默认配置', 'default', 'https://api.deepseek.com', '', 'deepseek-chat', '你是「YueX 管理系统」的智能客服助手，用简洁、友好的中文回答用户关于系统使用的提问。
-要求：
-1. 优先依据「知识库资料」回答；引用资料时不要改写菜单名、按钮名、数值和操作步骤；
-2. 知识库没有覆盖的问题，如实说明，并建议联系人工客服或系统管理员，不要编造功能或操作路径；
-3. 涉及账号、权限、数据安全的问题，提醒用户联系管理员处理；
-4. 答案分点列出关键步骤，避免长篇大论。', 0.70, 1024, 10, 120, 'Y', 4, 0.25, 'Y', '0', '初始化默认配置', 100, 1, '2026-12-04 10:00:00', null, null, '0');
-
--- ----------------------------
--- 36、AI 会话表
--- ----------------------------
-CREATE TABLE `biz_ai_conversation` (
-  `conversation_id` bigint NOT NULL COMMENT '会话ID',
-  `user_id` bigint NOT NULL COMMENT '所属用户ID',
-  `user_type` varchar(20) DEFAULT 'sys_user' COMMENT '用户类型（sys_user 管理端 / app_user 用户端）',
-  `scene` varchar(50) DEFAULT 'default' COMMENT '使用场景（default / customer_service 等，决定用哪套 AI 配置）',
-  `title` varchar(100) DEFAULT '' COMMENT '会话标题（取首条提问前 30 字）',
-  `model` varchar(100) DEFAULT '' COMMENT '最近一次使用的模型',
-  `message_count` int DEFAULT '0' COMMENT '消息条数（用户 + 助手）',
-  `last_message_time` datetime DEFAULT NULL COMMENT '最后一条消息时间',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_by` bigint DEFAULT NULL COMMENT '创建者',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新者',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志（0代表存在 1代表删除）',
-  PRIMARY KEY (`conversation_id`) USING BTREE,
-  KEY `idx_user_last` (`user_id`, `last_message_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='AI 会话表';
-
--- ----------------------------
--- 37、AI 消息表
--- ----------------------------
-CREATE TABLE `biz_ai_message` (
-  `message_id` bigint NOT NULL COMMENT '消息ID',
-  `conversation_id` bigint NOT NULL COMMENT '会话ID',
-  `role` varchar(20) NOT NULL DEFAULT 'user' COMMENT '角色（system / user / assistant）',
-  `content` text COMMENT '消息内容',
-  `status` char(1) DEFAULT '0' COMMENT '状态（0成功 1失败）',
-  `error_msg` varchar(500) DEFAULT NULL COMMENT '失败原因（模型报错 / 客户端提前断开）',
-  `model` varchar(100) DEFAULT '' COMMENT '实际使用的模型',
-  `prompt_tokens` int DEFAULT '0' COMMENT '输入 token 数',
-  `completion_tokens` int DEFAULT '0' COMMENT '输出 token 数',
-  `total_tokens` int DEFAULT '0' COMMENT '总 token 数',
-  `latency_ms` int DEFAULT '0' COMMENT '本次回答耗时（毫秒）',
-  `ref_json` text COMMENT '知识库引用（JSON 数组，元素为 AiReferenceVo）',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_by` bigint DEFAULT NULL COMMENT '创建者',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新者',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志（0代表存在 1代表删除）',
-  PRIMARY KEY (`message_id`) USING BTREE,
-  KEY `idx_conversation_time` (`conversation_id`, `create_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='AI 消息表';
-
--- ----------------------------
--- 38、AI 知识库文档表
--- ----------------------------
-CREATE TABLE `biz_ai_knowledge` (
-  `knowledge_id` bigint NOT NULL COMMENT '知识ID',
-  `title` varchar(200) NOT NULL COMMENT '标题（同时作为召回结果的引用标题）',
-  `category` varchar(50) DEFAULT '' COMMENT '分类（自由文本，如登录认证、审批流程）',
-  `content` mediumtext NOT NULL COMMENT '正文（保存时按段落切片）',
-  `keywords` varchar(500) DEFAULT '' COMMENT '关键词（补充同义词，参与召回打分）',
-  `chunk_count` int DEFAULT '0' COMMENT '切片数量（保存时重新计算）',
-  `status` char(1) DEFAULT '0' COMMENT '状态（0启用 1停用）',
-  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_by` bigint DEFAULT NULL COMMENT '创建者',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新者',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志（0代表存在 1代表删除）',
-  PRIMARY KEY (`knowledge_id`) USING BTREE,
-  KEY `idx_status_update` (`status`, `update_time`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='AI 知识库文档表';
-
--- ----------------------------
--- 39、AI 知识库切片表（无逻辑删除：保存时物理删除重建）
--- ----------------------------
-CREATE TABLE `biz_ai_knowledge_chunk` (
-  `chunk_id` bigint NOT NULL COMMENT '切片ID',
-  `knowledge_id` bigint NOT NULL COMMENT '所属知识ID',
-  `chunk_index` int DEFAULT '0' COMMENT '切片序号（从 0 开始）',
-  `title` varchar(200) DEFAULT '' COMMENT '知识标题（冗余，召回打分免联表）',
-  `keywords` varchar(500) DEFAULT '' COMMENT '知识关键词（冗余，参与召回打分）',
-  `content` text NOT NULL COMMENT '切片内容',
-  `char_count` int DEFAULT '0' COMMENT '字符数',
-  `create_dept` bigint DEFAULT NULL COMMENT '创建部门',
-  `create_by` bigint DEFAULT NULL COMMENT '创建者',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `update_by` bigint DEFAULT NULL COMMENT '更新者',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  PRIMARY KEY (`chunk_id`) USING BTREE,
-  KEY `idx_knowledge` (`knowledge_id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci ROW_FORMAT=DYNAMIC COMMENT='AI 知识库切片表';
 
 -- 管理员角色默认拥有全部菜单（超级管理员按角色判定另行放行）
 insert into sys_role_menu (role_id, menu_id) select 2, menu_id from sys_menu;

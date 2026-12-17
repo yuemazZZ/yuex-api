@@ -63,9 +63,11 @@
 | 流程通知依赖 MQ，prod 关闭时静默失效（P1） | `FlowNotifyListener` 增加降级：MQ 不可用**或发送失败**时直接 `ISysMessageService` 落库 + SSE；MQ 可用时维持原异步/重试/死信 |
 | 角色选择框回显要求 `system:role:query` | 新增 `GET /system/role/optionselectIgnoreDataScope`（仅登录） |
 
+> 通知说明：当前 dev 的 MQ 指向 `192.168.101.60`，若 broker 不可达，`FlowNotifyListener` 会降级落库 `sys_message`；需后端已包含本次修复并重启，否则仍是旧逻辑，通知可能只发到 MQ 而不落库。
+
 ### 2.4 数据库增量脚本
 
-`script/sql/20261204_flow_audit_fix.sql`：
+`script/sql/20261204_flow_audit_fix.sql`（PostgreSQL 版：`script/sql/postgres/postgres_20261204_flow_audit_fix.sql`）：
 
 - `biz_flow_instance.current_node_ids`、`biz_flow_task.candidate_ids` 放宽到 2000；
 - 待办/已办/我的发起排序索引：`(assignee_id,status,assign_time)`、`(assignee_id,status,handle_time)`、`(initiator_id,start_time)`、`(status,start_time)`；
@@ -90,7 +92,7 @@
 
 | 项 | 原因 | 建议 |
 |----|------|------|
-| 业务接入（`FlowBusinessType`、`FlowStatusListener` 四分支、`FlowApproveValidator`、`flowView.ts`） | 本仓库没有业务模块，凭空实现只会是演示代码 | 按 §4 清单接入第一个业务时一并实现 |
+| 业务接入（`FlowBusinessType`、`FlowStatusListener` 四分支、`FlowApproveValidator`、`flowView.ts`） | 本仓库没有业务模块，凭空实现只会是空壳代码 | 按 §4 清单接入第一个业务时一并实现 |
 | 用户端（App）审批 | `plus-ui-client` 为空壳，且 `app_user` 被禁止访问 `/flow/**`；需要独立设计 `/client/flow/**` + 移动端页面 | 明确是否需要移动审批后再做；注意不能复用 `currentUserIdOrDefault` 的超管兜底 |
 | 超时提醒/自动通过、加签/减签、抄送、委托、已办撤回 | 属于引擎能力扩展，会改数据模型与前端交互 | 按业务优先级分批；超时提醒可先用 SnailJob 扫 `assign_time` 发站内信 |
 | 并行网关/条件分支画布 | 当前引擎只支持「节点级条件 + 顺序流」，没有网关模型；先做画布会画出跑不了的分支 | 先做节点排序 + 条件表达式校验/试算；确有并行需求再引入网关节点 |
@@ -127,45 +129,13 @@
 
 ---
 
-## 5. 演示数据（2026-12-04 已写入开发库）
+> 注：原第 5 节「演示数据」中的演示脚本、测试账号与演示实例已于 2026-12-17 随演示数据整体移除，仓库不再维护演示数据；会签/或签等能力请用管理端自建流程定义与测试数据验证。审批人配置里的角色/用户 ID 仍以**字符串**形式存储（如 `["1234567890123456789"]`），避免前端 `JSON.parse` 把 19 位雪花 ID 当 Number 解析时精度截断；前端 `parseApproverConfigIds` 兼容历史 numeric 配置。
 
-脚本：[`script/demo/20261204_all_demo.sql`](../script/demo/20261204_all_demo.sql) 的**第一部分**（演示数据独立目录，仅开发/演示环境执行，不随主库 SQL 一起安装；该文件同时包含 AI 知识库演示数据）。
-
-| 项 | 内容 |
-|---|---|
-| 角色 | `普通用户`（`role_key=normal_user`，数据权限=仅本人） |
-| 菜单 | 流程管理（我的待办/我的已办/我的发起）+ 消息通知；**没有任何 `flow:*` 按钮权限** |
-| 测试账号 | `flowtest / flowtest2 / flowtest3`，密码均为 `Flow@123456`（`sys_user`，均已授予上述角色） |
-| 流程定义 1 | `请假审批`（`flow_key=leave`）：开始 → 直属主管审批（角色）→ 人事审批（角色）→ 结束 |
-| 流程定义 2 | `请假审批（会签/或签演示）`（`flow_key=leave_sign`）：开始 → 部门会签（all，3 人全部通过）→ 人事或签（any，任一人通过）→ 结束 |
-| 演示实例 A | 「管理员请假 3 天」进行中，直属主管待办在 `flowtest` 名下（测待办/同意/驳回/转办） |
-| 演示实例 B | 「流程测试员请假 1 天」已驳回，`flowtest` 为发起人（测我的已办、查看链路、重新提交） |
-| 演示实例 C | 「会签演示」进行中：部门会签 1/3 已通过，待 `flowtest2`、`flowtest3` 继续会签 |
-| 演示实例 D | 「或签演示」进行中：部门会签 3/3 已通过，`flowtest/flowtest2/flowtest3` 各有一条「人事或签」待办 |
-| 演示实例 E | 「或签演示」已完成：`flowtest` 通过，`flowtest2/flowtest3` 置为已跳过，可看或签结果 |
-| 字典 | `biz_flow_business_type` 增加 `leave → 请假审批`（列表业务类型可正常显示） |
-
-**会签 / 或签怎么测**
-
-1. 用 `flowtest2` 登录，我的待办能看到「部门会签」和「人事或签」各一条；
-2. 打开实例 C（会签演示）点「处理 → 同意」：部门会签仍显示 1 人待办，流程不前进；
-3. 用 `flowtest3` 登录同意同一条会签任务：部门会签 3/3 通过，流程自动创建「人事或签」待办（3 人都有）；
-4. 任意一人（如 `flowtest2`）同意「人事或签」：流程通过，另外两条任务变为「已跳过」；
-5. 或签也可直接用演示实例 D：三人都有待办，任一人同意即通过，其余置为已跳过。
-
-> 审批人配置里的角色/用户 ID 以**字符串**形式存储（如 `["2100000000000000101"]`），避免前端 `JSON.parse` 把 19 位雪花 ID 当 Number 解析时精度截断、导致节点详情只显示 ID 不显示名称；前端 `parseApproverConfigIds` 也会兼容历史 numeric 配置。
-
-> 审批任务拓展演示：会签实例的 `task 241` 同时挂了 **json / image / file / text** 四种类型，点击「会签演示」链路里的「部门会签」节点 → 详情即可验证四种渲染；图片与附件素材在 `plus-ui/public/demo/`（`leave-photo.png`、`leave-request.txt`）。生产环境附件应是 OSS 返回的绝对 URL。
-
-已通过 API 实测：会签两人同意后仍未推进、第三人同意后才生成或签待办；或签一人同意后流程通过，其余任务状态为「已跳过」。验证后已重跑种子脚本，全部演示实例恢复到上表初始状态。
-
-> 通知说明：当前 dev 的 MQ 指向 `192.168.101.60`，若 broker 不可达，MQ 发送失败后新版监听器会降级落库 `sys_message`；未重启后端时仍是旧逻辑，通知可能只发到 MQ 而不落库。
-
-## 6. 验收步骤
+## 5. 验收步骤
 
 1. `mvn -pl yuex-modules/yuex-biz -am -DskipTests compile` 通过；
 2. `cd YueX-front/plus-ui && npm run build:prod` 通过；
-3. 存量库执行 `script/sql/20261204_flow_audit_fix.sql`（先备份）；
+3. 存量库执行 `script/sql/20261204_flow_audit_fix.sql`（PostgreSQL 版：`script/sql/postgres/postgres_20261204_flow_audit_fix.sql`；先备份）；
 4. 手工回归：
    - 单人节点配多个审批人：一人通过后其余待办消失，流程只前进一步；
    - 会签节点：其他人不能处理非本人任务；全部通过才前进；

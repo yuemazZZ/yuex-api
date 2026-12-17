@@ -46,6 +46,7 @@ import cn.yuex.common.core.utils.MapstructUtils;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
+import cn.yuex.common.mybatis.helper.DataBaseHelper;
 import cn.yuex.common.satoken.utils.LoginHelper;
 import com.baomidou.lock.annotation.Lock4j;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -921,11 +922,13 @@ public class BizFlowServiceImpl implements BizFlowService {
             return;
         }
         // 链路参与人：当前任务处理人/候选人，或历史操作人（换人重走后历史不清洗，仍可查看）
+        // candidate_ids 是逗号分隔字符串，交给 DataBaseHelper 按当前数据库方言生成匹配条件：
+        // MySQL 走 find_in_set，PostgreSQL 走 strpos，避免硬编码 MySQL 专用函数导致 PG 报错
         Long taskCount = taskMapper.selectCount(
             Wrappers.<BizFlowTask>lambdaQuery()
                 .eq(BizFlowTask::getInstanceId, instanceId)
                 .and(w -> w.eq(BizFlowTask::getAssigneeId, userId)
-                    .or().apply("FIND_IN_SET({0}, candidate_ids)", userId)));
+                    .or().apply(DataBaseHelper.findInSet(userId, "candidate_ids"))));
         if (taskCount != null && taskCount > 0) {
             return;
         }

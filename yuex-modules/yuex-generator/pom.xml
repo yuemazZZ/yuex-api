@@ -65,16 +65,17 @@
             <version>${anyline.version}</version>
         </dependency>
 
+        <!-- PostgreSQL 元数据驱动（dev 环境已切换 PostgreSQL，代码生成读取表/列元数据需要） -->
+        <dependency>
+            <groupId>org.anyline</groupId>
+            <artifactId>anyline-data-jdbc-postgresql</artifactId>
+            <version>${anyline.version}</version>
+        </dependency>
+
         <!-- anyline支持100+种类型数据库 添加对应的jdbc依赖与anyline对应数据库依赖包即可 -->
 <!--        <dependency>-->
 <!--            <groupId>org.anyline</groupId>-->
 <!--            <artifactId>anyline-data-jdbc-oracle</artifactId>-->
-<!--            <version>${anyline.version}</version>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>org.anyline</groupId>-->
-<!--            <artifactId>anyline-data-jdbc-postgresql</artifactId>-->
 <!--            <version>${anyline.version}</version>-->
 <!--        </dependency>-->
 

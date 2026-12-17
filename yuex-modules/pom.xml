@@ -10,12 +10,10 @@
     <modelVersion>4.0.0</modelVersion>
 
     <modules>
-        <module>yuex-demo</module>
         <module>yuex-generator</module>
         <module>yuex-job</module>
         <module>yuex-system</module>
         <module>yuex-biz</module>
-        <module>yuex-ai</module>
     </modules>
 
     <artifactId>yuex-modules</artifactId>

@@ -44,7 +44,8 @@ public interface GenConstants {
     /**
      * 数据库字符串类型
      */
-    String[] COLUMNTYPE_STR = {"char", "varchar", "enum", "set", "nchar", "nvarchar", "varchar2", "nvarchar2"};
+    // bpchar 为 PostgreSQL 定长字符（char(n)）的元数据返回类型，需与 char 同等按字符串处理
+    String[] COLUMNTYPE_STR = {"char", "varchar", "enum", "set", "nchar", "nvarchar", "varchar2", "nvarchar2", "bpchar"};
 
     /**
      * 数据库文本类型

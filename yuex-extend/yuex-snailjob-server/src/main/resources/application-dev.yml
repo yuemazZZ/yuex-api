@@ -1,8 +1,9 @@
 spring:
   datasource:
     type: com.zaxxer.hikari.HikariDataSource
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/yuex-vue?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    # dev 环境数据源已统一切换 PostgreSQL，与 yuex-admin/application-dev.yml 的主库保持一致
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://123.57.110.52:5432/postgres?useUnicode=true&characterEncoding=utf8&useSSL=true&autoReconnect=true&reWriteBatchedInserts=true
     username: root
     password: abc123456
     hikari:
