@@ -579,6 +579,7 @@ public R<String> handleSensitiveData(@RequestBody String encrypted) { ... }
 > - 生成 SM2 密钥对：`node -e "console.log(require('sm-crypto').sm2.generateKeyPairHex())"`（公钥 130 位含 `04`，私钥 64 位）；Hutool 可直接识别该 Hex 格式，无需转换。
 > - 启动即校验：所选算法缺密钥时 `CryptoFilter` 创建即抛异常，不会等请求进来才暴露。
 > - 开启后，带 `@ApiEncrypt` 的接口若请求不带加密头会直接 403——联调时先确认 `VITE_APP_ENCRYPT` 与 `api-decrypt.enabled` 成对开启。
+> - **当前仓库开关约定**：dev 默认明文——`application.yml` 的 `api-decrypt.enabled=false`，两个前端 `.env.development` 的 `VITE_APP_ENCRYPT=false`；生产默认开启——`application-prod.yml` 覆盖 `api-decrypt.enabled=true`，两个前端 `.env.production` 的 `VITE_APP_ENCRYPT=true`（`build:prod` 产物生效）。如要改回明文，需同时关闭后端 prod 与两个前端 `.env.production` 的开关，并重启后端、重新构建前端，否则会出现 `@ApiEncrypt` 接口 403 或密文解析失败。
 
 ---
 

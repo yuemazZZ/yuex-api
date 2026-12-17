@@ -1,4 +1,8 @@
---- # 临时文件存储位置 避免临时文件被系统清理报错
+--- # 接口传输加密：生产环境开启（与 plus-ui / plus-ui-client 的 .env.production VITE_APP_ENCRYPT=true 成对；dev 保持关闭）
+api-decrypt:
+  enabled: true
+
+# 临时文件存储位置 避免临时文件被系统清理报错
 spring.servlet.multipart.location: /yuex/server/temp
 
 --- # 监控中心配置
