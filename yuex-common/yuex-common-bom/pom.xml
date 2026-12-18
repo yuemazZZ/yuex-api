@@ -179,6 +179,13 @@
                 <version>${revision}</version>
             </dependency>
 
+            <!-- 文件内容校验 -->
+            <dependency>
+                <groupId>cn.yuex</groupId>
+                <artifactId>yuex-common-file</artifactId>
+                <version>${revision}</version>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 

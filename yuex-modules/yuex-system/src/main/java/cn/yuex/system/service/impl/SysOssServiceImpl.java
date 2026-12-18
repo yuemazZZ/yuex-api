@@ -12,6 +12,8 @@ import cn.yuex.common.core.utils.SpringUtils;
 import cn.yuex.common.core.utils.StreamUtils;
 import cn.yuex.common.core.utils.StringUtils;
 import cn.yuex.common.core.utils.file.FileUtils;
+import cn.yuex.common.file.validator.FileContentValidator;
+import cn.yuex.common.file.validator.FileValidationResult;
 import cn.yuex.common.json.utils.JsonUtils;
 import cn.yuex.common.mybatis.core.page.PageQuery;
 import cn.yuex.common.mybatis.core.page.TableDataInfo;
@@ -30,15 +32,18 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -50,11 +55,15 @@ import java.util.Map;
  *
  * @author Lion Li
  */
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class SysOssServiceImpl implements ISysOssService, OssService {
 
     private final SysOssMapper baseMapper;
+
+    /** 上传前内容校验服务，统一覆盖所有经本服务写入的对象。 */
+    private final FileContentValidator fileContentValidator;
 
     /**
      * 查询OSS对象存储列表
@@ -215,19 +224,51 @@ public class SysOssServiceImpl implements ISysOssService, OssService {
             throw new ServiceException("上传文件不能为空");
         }
         String originalfileName = file.getOriginalFilename();
-        String suffix = StringUtils.substring(originalfileName, originalfileName.lastIndexOf("."), originalfileName.length());
-        OssClient storage = OssFactory.instance();
-        UploadResult uploadResult;
+        FileValidationResult actual;
+        byte[] bytes;
         try {
-            uploadResult = storage.uploadSuffix(file.getBytes(), suffix, file.getContentType());
+            // 先读取内容并校验，不接触 OSS、不注册对象；文件处理仅在此入口做一次。
+            actual = fileContentValidator.validate(file);
+            bytes = file.getBytes();
         } catch (IOException e) {
-            throw new ServiceException(e.getMessage());
+            log.error("读取上传文件失败，文件名：{}", originalfileName, e);
+            throw new ServiceException("读取上传文件失败，请重试");
         }
+        String suffix = actual.suffix();
+        return storeUpload(bytes, originalfileName, suffix, actual);
+    }
+
+    /**
+     * 上传已经校验的文件内容，使用和上传对象一致的对象键、元数据格式。
+     *
+     * @param bytes 实际文件字节
+     * @param originalfileName 文件原始名称
+     * @param suffix 规范化后缀
+     * @param actual 已确认的校验结果
+     * @return 对象存储结果及可信元数据
+     */
+    private SysOssVo storeUpload(byte[] bytes, String originalfileName, String suffix, FileValidationResult actual) {
+        OssClient storage = OssFactory.instance();
+        UploadResult uploadResult = storage.uploadSuffix(new ByteArrayInputStream(bytes), suffix, actual.size(), actual.contentType());
         SysOssExt ext1 = new SysOssExt();
-        ext1.setFileSize(file.getSize());
-        ext1.setContentType(file.getContentType());
-        // 保存文件信息
+        ext1.setFileSize(actual.size());
+        ext1.setContentType(actual.contentType());
         return buildResultEntity(originalfileName, suffix, storage.getConfigKey(), uploadResult, ext1);
+    }
+
+    @Override
+    public SysOssVo upload(byte[] bytes, String fileName, String... allowedExtensions) {
+        if (ObjectUtil.isEmpty(bytes)) {
+            throw new ServiceException("上传文件不能为空");
+        }
+        FileValidationResult actual;
+        try {
+            actual = fileContentValidator.validate(bytes, fileName, allowedExtensions);
+        } catch (IOException e) {
+            log.error("读取上传文件失败，文件名：{}", fileName, e);
+            throw new ServiceException("读取上传文件失败，请重试");
+        }
+        return storeUpload(bytes, fileName, actual.suffix(), actual);
     }
 
     /**
@@ -242,13 +283,28 @@ public class SysOssServiceImpl implements ISysOssService, OssService {
             throw new ServiceException("上传文件不能为空");
         }
         String originalfileName = file.getName();
-        String suffix = StringUtils.substring(originalfileName, originalfileName.lastIndexOf("."), originalfileName.length());
+        FileValidationResult actual;
+        try {
+            actual = fileContentValidator.validate(file, originalfileName);
+        } catch (IOException e) {
+            log.error("读取上传文件失败，文件名：{}", originalfileName, e);
+            throw new ServiceException("读取上传文件失败，请重试");
+        }
+        String suffix = actual.suffix();
         OssClient storage = OssFactory.instance();
         long length = file.length();
-        UploadResult uploadResult = storage.uploadSuffix(file, suffix);
+        // 真正存储时只读取一次本地文件内容，不在内存重复保存大文件。
+        UploadResult uploadResult;
+        try (InputStream input = java.nio.file.Files.newInputStream(file.toPath())) {
+            uploadResult = storage.uploadSuffix(input, suffix, actual.size(), actual.contentType());
+        } catch (IOException e) {
+            log.error("读取上传文件失败，文件名：{}", originalfileName, e);
+            throw new ServiceException("读取上传文件失败，请重试");
+        }
         SysOssExt ext1 = new SysOssExt();
         ext1.setFileSize(length);
-        // 保存文件信息
+        ext1.setContentType(actual.contentType());
+        // 文件存储成功后统一记录可信类型，与 MultipartFile 入口保持一致。
         return buildResultEntity(originalfileName, suffix, storage.getConfigKey(), uploadResult, ext1);
     }
 

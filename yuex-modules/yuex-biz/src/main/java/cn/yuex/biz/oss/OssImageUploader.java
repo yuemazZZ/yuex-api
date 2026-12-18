@@ -3,18 +3,13 @@ package cn.yuex.biz.oss;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.util.IdUtil;
 import cn.yuex.common.core.utils.StringUtils;
+import cn.yuex.common.core.utils.file.MimeTypeUtils;
 import cn.yuex.common.excel.core.ExcelImageUploader;
 import cn.yuex.system.service.ISysOssService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,9 +35,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OssImageUploader implements ExcelImageUploader {
 
-    /** 图片内容类型（身份证照片由前端拍照或扫描上传，统一按 jpeg 记录） */
-    private static final String IMAGE_CONTENT_TYPE = "image/jpeg";
-
     /** 文件服务（上传图片） */
     private final ISysOssService ossService;
 
@@ -50,7 +42,7 @@ public class OssImageUploader implements ExcelImageUploader {
      * 上传图片并返回 ossId
      *
      * <p>文件名为「字段名 + 雪花 ID + .jpg」：既便于在文件管理里回溯是从哪个图片列导进来的，
-     * 也天然不重名。OSS 后端按 contentType 识别实际类型，扩展名与实际格式不一致不影响存储。</p>
+     * 也天然不重名。上传时按图片扩展名收窄校验，存储类型使用校验识别出的实际 MIME。</p>
      */
     @Override
     public String upload(String fieldName, byte[] bytes) {
@@ -58,8 +50,7 @@ public class OssImageUploader implements ExcelImageUploader {
             return null;
         }
         String filename = fieldName + "_" + IdUtil.fastSimpleUUID() + ".jpg";
-        MultipartFile file = new ByteArrayMultipartFile(bytes, filename, IMAGE_CONTENT_TYPE);
-        return ossService.upload(file).getOssId().toString();
+        return ossService.upload(bytes, filename, MimeTypeUtils.IMAGE_EXTENSION).getOssId().toString();
     }
 
     /**
@@ -93,40 +84,4 @@ public class OssImageUploader implements ExcelImageUploader {
         log.info("导入回滚：已删除图片列 {} 的 OSS 对象 {}", fieldName, ossIds);
     }
 
-    /**
-     * 简易 byte[] → {@link MultipartFile} 适配器，仅用于导入场景下的图片上传
-     *
-     * <p>OSS Service 的入参固定为 {@link MultipartFile}，但 POI 读出来的只有字节，这里包一层
-     * 薄壳适配，避免为了上传而把图片落到临时文件。</p>
-     */
-    private static final class ByteArrayMultipartFile implements MultipartFile {
-        private final byte[] bytes;
-        private final String filename;
-        private final String contentType;
-
-        ByteArrayMultipartFile(byte[] bytes, String filename, String contentType) {
-            this.bytes = bytes;
-            this.filename = filename;
-            this.contentType = contentType;
-        }
-
-        @Override
-        public String getName() { return "file"; }
-        @Override
-        public String getOriginalFilename() { return filename; }
-        @Override
-        public String getContentType() { return contentType; }
-        @Override
-        public boolean isEmpty() { return bytes == null || bytes.length == 0; }
-        @Override
-        public long getSize() { return bytes.length; }
-        @Override
-        public byte[] getBytes() { return bytes; }
-        @Override
-        public InputStream getInputStream() { return new ByteArrayInputStream(bytes); }
-        @Override
-        public void transferTo(File dest) throws IOException {
-            Files.write(dest.toPath(), bytes);
-        }
-    }
 }

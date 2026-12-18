@@ -61,6 +61,16 @@ public interface ISysOssService {
     SysOssVo upload(File file);
 
     /**
+     * 校验并上传已持有的文件字节，由调用方指定本次入口允许的扩展名。
+     *
+     * @param bytes 待校验并存储的实际字节
+     * @param fileName 文件名称，仅作为扩展名依据
+     * @param allowedExtensions 此入口允许的扩展名
+     * @return 上传结果
+     */
+    SysOssVo upload(byte[] bytes, String fileName, String... allowedExtensions);
+
+    /**
      * 文件下载方法，支持一次性下载完整文件
      *
      * @param ossId    OSS对象ID

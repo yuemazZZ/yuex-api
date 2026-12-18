@@ -43,6 +43,12 @@
             <artifactId>yuex-common-oss</artifactId>
         </dependency>
 
+        <!-- 上传前的文件内容校验 -->
+        <dependency>
+            <groupId>cn.yuex</groupId>
+            <artifactId>yuex-common-file</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>cn.yuex</groupId>
             <artifactId>yuex-common-log</artifactId>

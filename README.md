@@ -191,6 +191,17 @@ mvn spring-boot:run
 | WebSocket 推送 | `yuex-common-websocket` | WebSocket 支持 |
 | SSE 推送 | `yuex-common-sse` | 服务端事件推送 |
 | 消息队列 | `yuex-common-mq` | `MqProducer` / `AbstractMqConsumer` / `IdempotentMessageHandler` |
+| 文件内容校验 | `yuex-common-file` | `FileContentValidator` → Tika 类型识别、容器子类型核对 |
+
+---
+
+## 文件上传与内容校验
+
+`yuex-common-file` 自动装配 `FileContentValidator`，仅引入 Tika Core。`SysOssServiceImpl` 在写入对象存储前统一校验 `MultipartFile`、`File` 和业务字节上传，头像和 Excel 图片导入复用同一服务。Excel 导入以 `jpg/jpeg` 为入口约束，将有效 JPEG 按标准 `image/jpeg` 保存；历史文件按当时的后缀规则匹配。
+
+- 配置 `yuex.file-validation.enabled` 默认 `true`；`allowed-extensions` 留空使用内置白名单（图片、文档、归档、音视频），有值则只允许其与本次入口交集的扩展名。未支持扩展名稍后增加时，同时更新校验器的格式声明和测试。
+- 不以扩展名或客户端 MIME 直接放行：图片、PDF 等同时核对魔数与 Tika 识别结果；`txt` 拒绝 HTML/SVG/XML 标记和 NUL 字符；`docx/xlsx/pptx/ofd` 通过 ZIP 包目录确认真实子类型，普通 ZIP 不能冒充文档；旧版 `doc/xls/ppt` 只验证 OLE2 容器。Tika 只做文件身份校验，不做病毒扫描、内容消毒、PDF 脚本清除、音视频编码检查或宏隔离。`readBytes` 等明确按业务语义读取内容的内部接口不属于上传入口。
+- OSS 存储与扩展元数据使用通过校验的规范 MIME，不直接信任客户端上传类型；下载沿用原有附件响应头。
 
 ---
 
@@ -933,9 +944,10 @@ RuntimeException
     ├── UserException                           — 用户认证/登录异常
     │   ├── CaptchaException                    — 验证码错误
     │   └── CaptchaExpireException              — 验证码过期
-    └── FileException                           — 文件操作异常（预留基类）
-        ├── FileSizeLimitExceededException      — 文件大小超限（预留）
-        └── FileNameLengthLimitExceededException — 文件名过长（预留）
+    ├── FileException                           — 文件操作异常（预留基类）
+    │   ├── FileSizeLimitExceededException      — 文件大小超限（预留）
+    │   └── FileNameLengthLimitExceededException — 文件名过长（预留）
+    └── FileValidationException                 — 文件内容校验失败
 ```
 
 ---
@@ -951,6 +963,7 @@ RuntimeException
 | **`OssException`** | `yuex-common-oss` | OSS 存储操作失败 | ⭐⭐ 偶尔 | 文件上传/下载/删除出错时 |
 | **`SseException`** | `yuex-common-core` | SSE 推送异常 | ⭐ 预留 | （预留，当前代码中未主动抛出） |
 | **`FileException`** | `yuex-common-core` | 文件操作异常基类 | — 预留 | （预留基类，不直接使用） |
+| **`FileValidationException`** | `yuex-common-file` | 上传内容、类型或扩展名校验失败 | ⭐ 常用 | 由 `FileContentValidator` 抛出，由全局异常处理器返回对应文案 |
 | **`FileSizeLimitExceededException`** | `yuex-common-core` | 文件大小超限 | — 预留 | （预留，不直接使用） |
 | **`FileNameLengthLimitExceededException`** | `yuex-common-core` | 文件名过长 | — 预留 | （预留，不直接使用） |
 | **`BaseException`** | `yuex-common-core` | 支持 i18n 的抽象基类 | — 基类 | 需要国际化错误消息时继承它 |

@@ -118,6 +118,13 @@ security:
     - /*/api-docs/**
     - /client/**
 
+# 文件内容校验（任何上传入口都不信任客户端声明的 MIME）
+yuex:
+  file-validation:
+    enabled: true
+    # 留空使用全局内置格式白名单；可收窄，按扩展名无点、小写填写
+    allowed-extensions: []
+
 # MyBatisPlus配置
 # https://baomidou.com/config/
 mybatis-plus:

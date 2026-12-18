@@ -34,6 +34,7 @@
         <module>yuex-common-websocket</module>
         <module>yuex-common-sse</module>
         <module>yuex-common-mq</module>
+        <module>yuex-common-file</module>
     </modules>
 
     <artifactId>yuex-common</artifactId>

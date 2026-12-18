@@ -47,6 +47,8 @@
         <fastjson.version>1.2.83</fastjson.version>
         <!-- 面向运行时的D-ORM依赖 -->
         <anyline.version>8.7.3-20260319</anyline.version>
+        <!-- 文件内容类型识别 -->
+        <tika.version>3.2.0</tika.version>
 
         <!-- 插件版本 -->
         <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
@@ -312,6 +314,13 @@
                 <version>${fastjson.version}</version>
             </dependency>
 
+            <!-- 内容识别与元数据读取分离；解析器依赖按需引入，不进入文件校验模块 -->
+            <dependency>
+                <groupId>org.apache.tika</groupId>
+                <artifactId>tika-core</artifactId>
+                <version>${tika.version}</version>
+            </dependency>
+
             <dependency>
                 <groupId>cn.yuex</groupId>
                 <artifactId>yuex-system</artifactId>
@@ -474,5 +483,4 @@
     </pluginRepositories>
 
 </project>
-
 
