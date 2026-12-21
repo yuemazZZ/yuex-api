@@ -1,7 +1,0 @@
-{
-  "cn.yuex.common.ratelimiter.annotation.RateLimiter@key": {
-    "method": {
-      "parameters": true
-    }
-  }
-}

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>cn.axdxa</groupId>
+        <artifactId>axdxa-common</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>axdxa-common-file</artifactId>
+
+    <description>
+        axdxa-common-file 文件内容校验公共模块
+    </description>
+
+    <dependencies>
+        <dependency>
+            <groupId>cn.axdxa</groupId>
+            <artifactId>axdxa-common-core</artifactId>
+        </dependency>
+
+        <!-- 只检测和查看容器目录，不执行上传监管器或注册文档解析器 -->
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-core</artifactId>
+        </dependency>
+
+        <!-- 不启动 Spring，直接验证类型识别、配置和 ODF 结构检查 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

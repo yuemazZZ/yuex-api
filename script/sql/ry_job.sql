@@ -1,7 +1,7 @@
 -- ----------------------------
 -- SnailJob 调度中心 schema (MySQL 8.0)
 -- 基线版本：V1（2026-09-13 重建）
--- 本脚本为 yuex-vue 当前库 sj_* 表（23 张）的忠实快照
+-- 本脚本为 axdxa-vue 当前库 sj_* 表（23 张）的忠实快照
 -- 仅导出配置类数据：sj_namespace / sj_group_config / sj_system_user
 -- 运行态与日志类表（task_batch / job_summary / distributed_lock / server_node 等）只出结构
 -- 自本版基线起，所有后续变更一律走 script/sql/ 下的增量脚本，本脚本保持冻结
@@ -45,8 +45,8 @@ CREATE TABLE `sj_group_config` (
 -- ----------------------------
 -- 初始化-组配置数据
 -- ----------------------------
-insert into sj_group_config (id, namespace_id, group_name, description, token, group_status, version, group_partition, id_generator_mode, init_scene, create_dt, update_dt) values (1, 'dev', 'yuex_group', '', 'SJ_cKqBTPzCsWA3VyuCfFoccmuIEGXjr5KT', 1, 1, 0, 1, 1, '2026-08-12 11:31:29', '2026-08-12 11:31:29');
-insert into sj_group_config (id, namespace_id, group_name, description, token, group_status, version, group_partition, id_generator_mode, init_scene, create_dt, update_dt) values (2, 'prod', 'yuex_group', '', 'SJ_cKqBTPzCsWA3VyuCfFoccmuIEGXjr5KT', 1, 1, 0, 1, 1, '2026-08-12 11:31:29', '2026-08-12 11:31:29');
+insert into sj_group_config (id, namespace_id, group_name, description, token, group_status, version, group_partition, id_generator_mode, init_scene, create_dt, update_dt) values (1, 'dev', 'axdxa_group', '', 'SJ_cKqBTPzCsWA3VyuCfFoccmuIEGXjr5KT', 1, 1, 0, 1, 1, '2026-08-12 11:31:29', '2026-08-12 11:31:29');
+insert into sj_group_config (id, namespace_id, group_name, description, token, group_status, version, group_partition, id_generator_mode, init_scene, create_dt, update_dt) values (2, 'prod', 'axdxa_group', '', 'SJ_cKqBTPzCsWA3VyuCfFoccmuIEGXjr5KT', 1, 1, 0, 1, 1, '2026-08-12 11:31:29', '2026-08-12 11:31:29');
 
 -- ----------------------------
 -- 3、任务信息

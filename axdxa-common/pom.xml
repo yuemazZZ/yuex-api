@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>axdxa-vue-plus</artifactId>
+        <groupId>cn.axdxa</groupId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <modules>
+        <module>axdxa-common-bom</module>
+        <module>axdxa-common-social</module>
+        <module>axdxa-common-core</module>
+        <module>axdxa-common-doc</module>
+        <module>axdxa-common-excel</module>
+        <module>axdxa-common-idempotent</module>
+        <module>axdxa-common-job</module>
+        <module>axdxa-common-log</module>
+        <module>axdxa-common-mail</module>
+        <module>axdxa-common-mybatis</module>
+        <module>axdxa-common-oss</module>
+        <module>axdxa-common-ratelimiter</module>
+        <module>axdxa-common-redis</module>
+        <module>axdxa-common-satoken</module>
+        <module>axdxa-common-security</module>
+        <module>axdxa-common-sms</module>
+        <module>axdxa-common-web</module>
+        <module>axdxa-common-translation</module>
+        <module>axdxa-common-sensitive</module>
+        <module>axdxa-common-json</module>
+        <module>axdxa-common-encrypt</module>
+        <module>axdxa-common-websocket</module>
+        <module>axdxa-common-sse</module>
+        <module>axdxa-common-mq</module>
+        <module>axdxa-common-mineru</module>
+        <module>axdxa-common-file</module>
+    </modules>
+
+    <artifactId>axdxa-common</artifactId>
+    <packaging>pom</packaging>
+
+    <description>
+        common 通用模块
+    </description>
+
+</project>

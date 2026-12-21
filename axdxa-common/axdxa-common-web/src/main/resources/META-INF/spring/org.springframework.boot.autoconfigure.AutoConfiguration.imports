@@ -1,0 +1,4 @@
+cn.axdxa.common.web.config.CaptchaConfig
+cn.axdxa.common.web.config.FilterConfig
+cn.axdxa.common.web.config.I18nConfig
+cn.axdxa.common.web.config.ResourcesConfig

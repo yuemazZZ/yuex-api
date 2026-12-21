@@ -1,0 +1,7 @@
+cn.axdxa.common.translation.config.TranslationConfig
+cn.axdxa.common.translation.core.impl.DeptNameTranslationImpl
+cn.axdxa.common.translation.core.impl.DictTypeTranslationImpl
+cn.axdxa.common.translation.core.impl.OssUrlTranslationImpl
+cn.axdxa.common.translation.core.impl.UserNameTranslationImpl
+cn.axdxa.common.translation.core.impl.NicknameTranslationImpl
+cn.axdxa.common.translation.core.impl.ConfigTreeNameTranslationImpl

@@ -8,7 +8,7 @@ services:
       # root 密码
       MYSQL_ROOT_PASSWORD: abc123456
       # 初始化数据库(后续的初始化sql会在这个库执行)
-      MYSQL_DATABASE: yuex-vue
+      MYSQL_DATABASE: axdxa-vue
     ports:
       - "3306:3306"
     volumes:
@@ -99,9 +99,9 @@ services:
       # 时区上海
       TZ: Asia/Shanghai
       # 管理后台用户名
-      MINIO_ROOT_USER: yuex
+      MINIO_ROOT_USER: axdxa
       # 管理后台密码，最小8个字符
-      MINIO_ROOT_PASSWORD: yuex@123..
+      MINIO_ROOT_PASSWORD: axdxa@123..
       # https需要指定域名
       #MINIO_SERVER_URL: "https://xxx.com:9000"
       #MINIO_BROWSER_REDIRECT_URL: "https://xxx.com:9001"
@@ -133,9 +133,9 @@ services:
       - /docker/rabbitmq/data:/var/lib/rabbitmq
     privileged: true
 
-  yuex-server:
-    image: yuex/yuex-server:5.6.2
-    container_name: yuex-server
+  axdxa-server:
+    image: axdxa/axdxa-server:5.6.2
+    container_name: axdxa-server
     environment:
       # 时区上海
       TZ: Asia/Shanghai
@@ -145,21 +145,21 @@ services:
       SNAIL_PORT: 28899
     volumes:
       # 配置文件
-      - /docker/server/logs/:/yuex/server/logs/
+      - /docker/server/logs/:/axdxa/server/logs/
       # skywalking 探针
-#      - /docker/skywalking/agent/:/yuex/skywalking/agent
+#      - /docker/skywalking/agent/:/axdxa/skywalking/agent
     privileged: true
     network_mode: "host"
 
-  yuex-monitor-admin:
-    image: yuex/yuex-monitor-admin:5.6.2
-    container_name: yuex-monitor-admin
+  axdxa-monitor-admin:
+    image: axdxa/axdxa-monitor-admin:5.6.2
+    container_name: axdxa-monitor-admin
     environment:
       # 时区上海
       TZ: Asia/Shanghai
     volumes:
       # 配置文件
-      - /docker/monitor/logs/:/yuex/monitor/logs
+      - /docker/monitor/logs/:/axdxa/monitor/logs
     privileged: true
     network_mode: "host"
 
@@ -176,9 +176,9 @@ services:
       - /docker/portainer/data:/data
     privileged: true
 
-  yuex-snailjob-server:
-    image: yuex/yuex-snailjob-server:5.6.2
-    container_name: yuex-snailjob-server
+  axdxa-snailjob-server:
+    image: axdxa/axdxa-snailjob-server:5.6.2
+    container_name: axdxa-snailjob-server
     environment:
       # 时区上海
       TZ: Asia/Shanghai
@@ -186,6 +186,6 @@ services:
       - "8020:8020"
       - "17999:17999"
     volumes:
-      - /docker/snailjob/logs/:/yuex/snailjob/logs
+      - /docker/snailjob/logs/:/axdxa/snailjob/logs
     privileged: true
     network_mode: "host"

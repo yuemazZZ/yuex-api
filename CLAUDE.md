@@ -1,25 +1,25 @@
 # CLAUDE.md
 
-> **YueX-api** — YueX-Vue-Plus 后端服务。本文档是 AI 辅助开发的约束与指南，所有代码生成与修改必须遵守。
+> **ccsa-axd-api** — Axdxa-Vue-Plus 后端服务。本文档是 AI 辅助开发的约束与指南，所有代码生成与修改必须遵守。
 
 ---
 
 ## 项目概述
 
-- **技术栈**: Spring Boot 3.5 + MyBatis Plus + Sa-Token + Redisson + SnailJob
-- **Java**: 17，入口类 `cn.yuex.YueXApplication`（`yuex-admin/`）
-- **包根路径**: `cn.yuex`
+- **技术栈**: Spring Boot 4.1 + MyBatis Plus + Sa-Token + Redisson + SnailJob
+- **Java**: 21（已启用虚拟线程），入口类 `cn.axdxa.AxdxaApplication`（`axdxa-admin/`）
+- **包根路径**: `cn.axdxa`
 - **许可证**: MIT
-- **前端**: 见姊妹仓库 **YueX-front**（管理端 `plus-ui/`、用户端 `plus-ui-client/`）
+- **前端**: 见姊妹仓库 **ccsa-axd-front**（管理端 `plus-ui/`、用户端 `plus-ui-client/`）
 
 ### 模块结构
 
 ```
-yuex-admin/          # 🚀 启动模块（端口 8899）
-yuex-common/         # 📦 24 个公共子模块（core/enums/exception/utils/constant/...）
-yuex-modules/        # 🧩 业务模块（system/biz/job/generator）
-yuex-extend/         # 🔌 扩展服务（monitor-admin/snailjob-server）
-docs/                # 📄 模块梳理/审计/接入记录（如 docs/flow-module-2026-12-04.md）
+axdxa-admin/          # 🚀 启动模块（端口 8899）
+axdxa-common/         # 📦 25 个公共子模块（core/enums/exception/utils/constant/...）
+axdxa-modules/        # 🧩 业务模块（system/biz/job/generator）
+axdxa-extend/         # 🔌 扩展服务（monitor-admin/snailjob-server）
+docs/                 # 📄 方案与设计文档（如法规条款解析与检索方案）
 script/
   ├── bin/           # 启停脚本
   ├── docker/        # Docker Compose
@@ -34,7 +34,7 @@ script/
 
 **所有新增的类、接口、方法、字段都必须有注释**，注释使用中文，风格与现有代码一致：
 
-- **类/接口**: `/** 一句话描述 */` + `@author yuex`
+- **类/接口**: `/** 一句话描述 */` + `@author axdxa`
 - **字段**: 每个字段上方 `/** 字段含义 */`
 - **公开方法**: `/** 方法描述 */` + `@param` / `@return`（有参数/返回值时）
 - **复杂逻辑**: 方法体内用 `//` 行注释解释关键步骤
@@ -62,41 +62,41 @@ public enum UserStatus {
 
 | 需求 | 已有实现 | 位置 |
 |------|----------|------|
-| 字符串工具 | `StringUtils`（继承 commons-lang3） | `cn.yuex.common.core.utils` |
-| 日期工具 | `DateUtils`（继承 commons-lang3） | `cn.yuex.common.core.utils` |
-| 对象转换 | `MapstructUtils` / `ObjectUtils` | `cn.yuex.common.core.utils` |
-| 树形构建 | `TreeBuildUtils` | `cn.yuex.common.core.utils` |
-| JSON 处理 | `yuex-common-json` 模块 | `cn.yuex.common.json` |
-| 统一响应 | `R<T>` | `cn.yuex.common.core.domain.R` |
-| 分页响应 | `TableDataInfo<T>` / `PageQuery` | `cn.yuex.common.mybatis.core.page` |
+| 字符串工具 | `StringUtils`（继承 commons-lang3） | `cn.axdxa.common.core.utils` |
+| 日期工具 | `DateUtils`（继承 commons-lang3） | `cn.axdxa.common.core.utils` |
+| 对象转换 | `MapstructUtils` / `ObjectUtils` | `cn.axdxa.common.core.utils` |
+| 树形构建 | `TreeBuildUtils` | `cn.axdxa.common.core.utils` |
+| JSON 处理 | `axdxa-common-json` 模块 | `cn.axdxa.common.json` |
+| 统一响应 | `R<T>` | `cn.axdxa.common.core.domain.R` |
+| 分页响应 | `TableDataInfo<T>` / `PageQuery` | `cn.axdxa.common.mybatis.core.page` |
 | 分页排序 | `PageQuery.build()` 自动处理排序安全 | `PageQuery` |
-| 实体基类 | `BaseEntity`（含审计字段） | `cn.yuex.common.mybatis.core.domain` |
-| Mapper 基类 | `BaseMapperPlus<T, V>`（含 selectVo* 方法） | `cn.yuex.common.mybatis.core.mapper` |
-| Controller 基类 | `BaseController`（含 toAjax/redirect） | `cn.yuex.common.web.core` |
-| 业务异常 | `ServiceException` | `cn.yuex.common.core.exception` |
-| i18n 异常 | `BaseException` 子类 | `cn.yuex.common.core.exception.base` |
-| 校验分组 | `AddGroup` / `EditGroup` / `QueryGroup` | `cn.yuex.common.core.validate` |
-| 操作日志 | `@Log` 注解 | `yuex-common-log` |
-| 防重提交 | `@RepeatSubmit` 注解 | `yuex-common-idempotent` |
-| 接口限流 | `@RateLimiter` 注解 | `yuex-common-ratelimiter` |
-| 数据脱敏 | `@Sensitive` 注解 | `yuex-common-sensitive` |
-| 数据翻译 | `@Translation` 注解 | `yuex-common-translation` |
-| 数据权限 | `@DataPermission` / `DataPermissionHelper` | `yuex-common-mybatis` |
-| Excel 导入导出 | `yuex-common-excel` | `yuex-common-excel` |
+| 实体基类 | `BaseEntity`（含审计字段） | `cn.axdxa.common.mybatis.core.domain` |
+| Mapper 基类 | `BaseMapperPlus<T, V>`（含 selectVo* 方法） | `cn.axdxa.common.mybatis.core.mapper` |
+| Controller 基类 | `BaseController`（含 toAjax/redirect） | `cn.axdxa.common.web.core` |
+| 业务异常 | `ServiceException` | `cn.axdxa.common.core.exception` |
+| i18n 异常 | `BaseException` 子类 | `cn.axdxa.common.core.exception.base` |
+| 校验分组 | `AddGroup` / `EditGroup` / `QueryGroup` | `cn.axdxa.common.core.validate` |
+| 操作日志 | `@Log` 注解 | `axdxa-common-log` |
+| 防重提交 | `@RepeatSubmit` 注解 | `axdxa-common-idempotent` |
+| 接口限流 | `@RateLimiter` 注解 | `axdxa-common-ratelimiter` |
+| 数据脱敏 | `@Sensitive` 注解 | `axdxa-common-sensitive` |
+| 数据翻译 | `@Translation` 注解 | `axdxa-common-translation` |
+| 数据权限 | `@DataPermission` / `DataPermissionHelper` | `axdxa-common-mybatis` |
+| Excel 导入导出 | `axdxa-common-excel` | `axdxa-common-excel` |
 | 分布式锁 | `@Lock4j` 注解 | lock4j |
-| OSS 存储 | `OssService` 接口 | `cn.yuex.common.core.service` |
-| 短信发送 | `yuex-common-sms`（sms4j） | `yuex-common-sms` |
-| 邮件发送 | `yuex-common-mail` | `yuex-common-mail` |
-| 第三方登录 | `yuex-common-social`（JustAuth） | `yuex-common-social` |
-| API 加解密 | `@ApiEncrypt` 注解 | `yuex-common-encrypt` |
-| 跨模块数据访问 | 优先 `cn.yuex.common.core.service.*`，其次对方模块的 service 接口 | 见 README「模块间数据访问规则」 |
-| 获取当前登录用户 | `LoginHelper` | `cn.yuex.common.satoken.utils` |
-| Spring 容器 | `SpringUtils` | `cn.yuex.common.core.utils` |
-| 国际化消息 | `MessageUtils` | `cn.yuex.common.core.utils` |
-| 字典校验 | `@DictPattern` | `cn.yuex.common.core.validate.dicts` |
-| 枚举校验 | `@EnumPattern` | `cn.yuex.common.core.validate.enumd` |
+| OSS 存储 | `OssService` 接口 | `cn.axdxa.common.core.service` |
+| 短信发送 | `axdxa-common-sms`（sms4j） | `axdxa-common-sms` |
+| 邮件发送 | `axdxa-common-mail` | `axdxa-common-mail` |
+| 第三方登录 | `axdxa-common-social`（JustAuth） | `axdxa-common-social` |
+| API 加解密 | `@ApiEncrypt` 注解 | `axdxa-common-encrypt` |
+| 跨模块数据访问 | 优先 `cn.axdxa.common.core.service.*`，其次对方模块的 service 接口 | 见 README「模块间数据访问规则」 |
+| 获取当前登录用户 | `LoginHelper` | `cn.axdxa.common.satoken.utils` |
+| Spring 容器 | `SpringUtils` | `cn.axdxa.common.core.utils` |
+| 国际化消息 | `MessageUtils` | `cn.axdxa.common.core.utils` |
+| 字典校验 | `@DictPattern` | `cn.axdxa.common.core.validate.dicts` |
+| 枚举校验 | `@EnumPattern` | `cn.axdxa.common.core.validate.enumd` |
 
-**不确定是否有现成工具时，先搜索 `yuex-common-core` 和 README 再写新代码。**
+**不确定是否有现成工具时，先搜索 `axdxa-common-core` 和 README 再写新代码。**
 
 ### 3. 新增内容必须更新 README
 
@@ -118,9 +118,9 @@ public enum UserStatus {
 
 - 管理端 `/system/user/getInfo` → 用户端 `/client/system/user/getInfo`
 - 用户端 Controller 类名以 `App` 开头（如 `AppSysUserController`），与管理端 `SysUserController` 区分
-- 管理端 Controller 放在 `cn.yuex.system.controller.admin` 包下（`system`/`monitor` 子包）
-- 用户端 Controller 放在 `cn.yuex.system.controller.client` 包下
-- 管理端 `yuex-admin` 模块的认证接口位于 `cn.yuex.web.controller.admin`，用户端认证接口位于 `cn.yuex.web.controller.client`
+- 管理端 Controller 放在 `cn.axdxa.system.controller.admin` 包下（`system`/`monitor` 子包）
+- 用户端 Controller 放在 `cn.axdxa.system.controller.client` 包下
+- 管理端 `axdxa-admin` 模块的认证接口位于 `cn.axdxa.web.controller.admin`，用户端认证接口位于 `cn.axdxa.web.controller.client`
 
 ### 5. 多端用户类型隔离规则
 
@@ -173,14 +173,14 @@ public enum UserStatus {
 
 ### 9. Mapper XML 与表一一对应，空着也要建
 
-新增表 / 实体 / Mapper 时，**同时建一个同名 `XxxMapper.xml`**，即使当下没有任何自定义 SQL。位置 `src/main/resources/mapper/<业务域>/`（与 `src/main/java/cn/yuex/<业务域>/mapper/` 同域），namespace 写 Mapper 全限定名，内容只留根节点：
+新增表 / 实体 / Mapper 时，**同时建一个同名 `XxxMapper.xml`**，即使当下没有任何自定义 SQL。位置 `src/main/resources/mapper/<业务域>/`（与 `src/main/java/cn/axdxa/<业务域>/mapper/` 同域），namespace 写 Mapper 全限定名，内容只留根节点：
 
 ```xml
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper
         PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="cn.yuex.system.mapper.SysQuickEntryMapper">
+<mapper namespace="cn.axdxa.system.mapper.SysQuickEntryMapper">
 </mapper>
 ```
 
@@ -188,7 +188,7 @@ public enum UserStatus {
 
 ### 10. 审批流模块约定
 
-审批流（`cn.yuex.biz.flow`）是通用引擎，**不要为单个业务改引擎内部规则**，业务接入走扩展点：
+审批流（`cn.axdxa.biz.flow`）是通用引擎，**不要为单个业务改引擎内部规则**，业务接入走扩展点：
 
 | 事项 | 规则 |
 |------|------|
@@ -202,7 +202,7 @@ public enum UserStatus {
 | 客户端（App） | 目前 `/flow/**` 仅管理端，`app_user` 不能访问；如要移动审批需新增 `App*FlowController` + `/client/flow/**`，禁止复用 `currentUserIdOrDefault` 的超管兜底 |
 | 前端链路 | 管理端链路用 `FlowChain` 组件：折叠态只展示审批人/状态/用时，点击节点查看审批意见与 `task_ext`（text/image/file/json）；流程定义页不传 `instanceId` 时保持纯展示 |
 
-详细梳理、已修问题与业务接入清单见 `docs/flow-module-2026-12-04.md`。
+详细梳理与行为约定见 README「流程引擎行为约定」。
 
 ---
 
@@ -235,7 +235,7 @@ public enum UserStatus {
 
 #### 导入
 - 禁止通配符 `*` 导入（IDE 设置 auto-import 阈值 999）
-- 静态导入可用于常量（`import static cn.yuex.common.core.constant.Constants.*`）
+- 静态导入可用于常量（`import static cn.axdxa.common.core.constant.Constants.*`）
 
 #### 分层规范
 ```
@@ -265,7 +265,7 @@ Mapper      →  extends BaseMapperPlus<Entity, Vo>，使用 selectVo* 系列方
 #### 模块间数据访问（硬性规则）
 - **禁止** 跨模块直接注入 Mapper / 业务查询写 SQL JOIN 联表 `system` 模块的表（尤其 `sys_user` 用户表、`sys_dept` 部门表）；统计分析场景可以联表
 - **可以** 调用对方模块的 service 接口，但**不得**绕过 service 直接注入其 Mapper
-- **优先** 使用 `cn.yuex.common.core.service.*` 包中定义的通用能力接口（用户/部门/角色/字典/参数/OSS 等）；若该包内没有所需能力，直接调用对方模块的 service 接口即可（如 `ISysMessageService`），无需为此新建通用接口
+- **优先** 使用 `cn.axdxa.common.core.service.*` 包中定义的通用能力接口（用户/部门/角色/字典/参数/OSS 等）；若该包内没有所需能力，直接调用对方模块的 service 接口即可（如 `ISysMessageService`），无需为此新建通用接口
 - 示例: 其他模块查用户信息应调用 `UserService.selectUserById()`，不能 `SysUserMapper.selectById()`；写站内信可调用 `ISysMessageService.insertByBo()`
 
 ---
@@ -274,36 +274,37 @@ Mapper      →  extends BaseMapperPlus<Entity, Vo>，使用 selectVo* 系列方
 
 ```bash
 # 后端启动（需要先启动 Redis；dev 默认 PostgreSQL，prod/存量库用 MySQL）
-mvn spring-boot:run -pl yuex-admin
+mvn spring-boot:run -pl axdxa-admin
 
 # 仅编译校验（改完代码先跑，当前最快的回归手段）
-mvn -pl yuex-admin -am -DskipTests compile
-mvn -pl yuex-modules/yuex-biz -am -DskipTests compile
+mvn -pl axdxa-admin -am -DskipTests compile
+mvn -pl axdxa-modules/axdxa-biz -am -DskipTests compile
 
 # 跳过测试打包
 mvn clean package -DskipTests
 
-# 运行测试（当前仅 yuex-admin 下 4 个示例单测，业务模块无测试）
+# 运行测试（axdxa-admin 4 个示例单测；axdxa-common-mineru 有 29 个单测，假云端不耗额度）
+# 注意：测试源码不纳入版本库（**/src/test/ 已在 .gitignore），仅本地回归使用
 mvn test
 ```
 
-> ⚠️ 当前测试覆盖几乎为零：`yuex-system` / `yuex-biz` 没有单测，流程模块也没有集成测试。改流程、权限、MQ、SQL 时除编译外，必须按 `docs/flow-module-2026-12-04.md` 的验收步骤做手工/接口回归；后续补测试的优先级见 README「项目现状与优化建议」。
+> ⚠️ 测试覆盖仍然很低：`axdxa-system` / `axdxa-biz` 没有单测（仅 `axdxa-common-mineru` 有 29 个单测，且测试源码不入库），流程模块也没有集成测试。改流程、权限、MQ、SQL 时除编译外，必须按 README「流程引擎行为约定」与「项目现状与优化建议」做手工/接口回归。
 
 ---
 
 ## 开发流程
 
 1. **理解需求** → 确定改动范围和涉及的模块
-2. **检查已有轮子** → 搜索 `yuex-common-core`、`README.md` 确认无重复
+2. **检查已有轮子** → 搜索 `axdxa-common-core`、`README.md` 确认无重复
 3. **编写代码** → 遵循命名、注释、分层规范
-4. **更新 README** → 如有新增枚举/常量/工具方法/异常/注解，同步更新 README 对应表格；流程行为变更同步 `docs/flow-module-2026-12-04.md` 与 README「流程引擎行为约定」
-5. **自测** → 至少执行 `mvn -pl yuex-admin -am -DskipTests compile`；涉及流程/权限/MQ 时按验收步骤做接口回归
+4. **更新 README** → 如有新增枚举/常量/工具方法/异常/注解，同步更新 README 对应表格；流程行为变更同步 README「流程引擎行为约定」
+5. **自测** → 至少执行 `mvn -pl axdxa-admin -am -DskipTests compile`；涉及流程/权限/MQ 时按验收步骤做接口回归
 
 ---
 
 ## 参考
 
 - **项目 README**: `README.md`（后端开发手册 + 项目现状与优化建议）
-- **流程模块梳理/修复记录**: `docs/flow-module-2026-12-04.md`
+- **流程模块行为约定**: README「数据库表规范 → 流程引擎行为约定」
 - **上游项目**: [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus)
 - **`.editorconfig`**: 格式化基准配置

@@ -1,7 +1,7 @@
 -- ----------------------------
--- YueX 安全生产管理系统 —— 全量安装脚本（MySQL 8.0，main 分支）
+-- Axdxa 安全生产管理系统 —— 全量安装脚本（MySQL 8.0，main 分支）
 -- 基线版本：V5（2026-12-04 整理；2026-12-17 修订）
--- 修订说明：移除 AI 智能客服模块（5 张 biz_ai_* 表、AI 菜单/权限、ai.enabled 配置）与示例模块 yuex-demo（test_demo/test_tree 表、测试菜单），应用表 39 -> 32 张；并移除全部演示数据。
+-- 修订说明：移除 AI 智能客服模块（5 张 biz_ai_* 表、AI 菜单/权限、ai.enabled 配置）与示例模块 axdxa-demo（test_demo/test_tree 表、测试菜单），应用表 39 -> 32 张；并移除全部演示数据。
 -- 内容：main 分支所需全部 32 张表结构（已折叠 V2 之后的全部增量脚本）；
 --       种子数据只保留最基础系统数据：根部门 100、admin 用户、超级管理员/管理员/散户角色，
 --       以及通用菜单/字典/参数/OSS/客户端/常用功能配置；不含业务数据。
@@ -715,11 +715,11 @@ CREATE TABLE `sys_oss_config` (
 -- ----------------------------
 -- 初始化-对象存储配置表数据
 -- ----------------------------
-insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (1, 'minio', 'yuex', 'yuex123', 'yuex', '', '127.0.0.1:9000', '', 'N', '', '1', '0', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
-insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (2, 'qiniu', 'XXXXXXXXXXXXXXX', 'XXXXXXXXXXXXXXX', 'yuex', '', 's3-cn-north-1.qiniucs.com', '', 'N', '', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
-insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (3, 'aliyun', 'XXXXXXXXXXXXXXX', 'XXXXXXXXXXXXXXX', 'yuex', '', 'oss-cn-beijing.aliyuncs.com', '', 'N', '', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
-insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (4, 'qcloud', 'XXXXXXXXXXXXXXX', 'XXXXXXXXXXXXXXX', 'yuex-1240000000', '', 'cos.ap-beijing.myqcloud.com', '', 'N', 'ap-beijing', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
-insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (5, 'image', 'yuex', 'yuex123', 'yuex', 'image', '127.0.0.1:9000', '', 'N', '', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
+insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (1, 'minio', 'axdxa', 'axdxa123', 'axdxa', '', '127.0.0.1:9000', '', 'N', '', '1', '0', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
+insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (2, 'qiniu', 'XXXXXXXXXXXXXXX', 'XXXXXXXXXXXXXXX', 'axdxa', '', 's3-cn-north-1.qiniucs.com', '', 'N', '', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
+insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (3, 'aliyun', 'XXXXXXXXXXXXXXX', 'XXXXXXXXXXXXXXX', 'axdxa', '', 'oss-cn-beijing.aliyuncs.com', '', 'N', '', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
+insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (4, 'qcloud', 'XXXXXXXXXXXXXXX', 'XXXXXXXXXXXXXXX', 'axdxa-1240000000', '', 'cos.ap-beijing.myqcloud.com', '', 'N', 'ap-beijing', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
+insert into sys_oss_config (oss_config_id, config_key, access_key, secret_key, bucket_name, prefix, endpoint, domain, is_https, region, access_policy, status, ext1, create_dept, create_by, create_time, update_by, update_time, remark) values (5, 'image', 'axdxa', 'axdxa123', 'axdxa', 'image', '127.0.0.1:9000', '', 'N', '', '1', '1', '', 100, 1, '2026-08-12 11:31:17', 1, '2026-08-12 11:31:17', null);
 
 -- ----------------------------
 -- 21、系统授权表

@@ -1,0 +1,3 @@
+cn.axdxa.common.encrypt.config.EncryptorAutoConfiguration
+cn.axdxa.common.encrypt.config.ApiDecryptAutoConfiguration
+

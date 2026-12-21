@@ -1,16 +1,17 @@
-# YueX-api — 后端服务
+# ccsa-axd-api — 后端服务
 
 基于 [RuoYi-Vue-Plus](https://gitee.com/dromara/RuoYi-Vue-Plus) 改造的全栈企业级后台管理系统的**后端**服务，采用前后端分离架构。
 
-- **后端**: Spring Boot 3.5 + MyBatis Plus + Sa-Token + Redisson
+- **后端**: Spring Boot 4.1 + MyBatis Plus + Sa-Token + Redisson
 - **许可证**: MIT
-- **前端**: 见姊妹仓库 **YueX-front**（管理端 `plus-ui/`、用户端 `plus-ui-client/`）
+- **前端**: 见姊妹仓库 **ccsa-axd-front**（管理端 `plus-ui/`、用户端 `plus-ui-client/`）
 
 ---
 
 ## 目录
 
 - [项目结构](#项目结构)
+- [设计文档](#设计文档)
 - [技术栈](#技术栈)
 - [快速开始](#快速开始)
 - [后端开发手册](#后端开发手册)
@@ -38,50 +39,51 @@
 ## 项目结构
 
 ```
-YueX-api/
-├── yuex-admin/                 # 🚀 后端启动模块 (Spring Boot 入口, 端口 8899)
-│   └── src/main/java/cn/yuex/
+ccsa-axd-api/
+├── axdxa-admin/                 # 🚀 后端启动模块 (Spring Boot 入口, 端口 8899)
+│   └── src/main/java/cn/axdxa/
 │       └── web/controller/     # 认证等接口
 │           ├── admin/          # 管理端 (AuthController, CaptchaController, IndexController)
 │           └── client/         # 用户端 (AppAuthController)
 │
-├── yuex-common/                # 📦 公共模块 (24 个子模块)
-│   ├── yuex-common-bom/        # 依赖版本管理 (BOM)
-│   ├── yuex-common-core/       # 核心工具类、异常、常量、校验
-│   ├── yuex-common-doc/        # SpringDoc API 文档 (Swagger)
-│   ├── yuex-common-encrypt/    # 数据加密 (AES/RSA/SM2/SM4) + API 加解密
-│   ├── yuex-common-excel/      # Excel 导入导出 (EasyExcel 扩展)
-│   ├── yuex-common-idempotent/ # 防重复提交
-│   ├── yuex-common-job/        # SnailJob 分布式任务客户端
-│   ├── yuex-common-json/       # JSON 工具
-│   ├── yuex-common-log/        # 操作日志记录
-│   ├── yuex-common-mail/       # 邮件发送
-│   ├── yuex-common-mq/         # RabbitMQ 消息队列
-│   ├── yuex-common-mybatis/    # MyBatis Plus 扩展 (数据权限、自动填充等)
-│   ├── yuex-common-oss/        # 对象存储 (S3/MinIO)
-│   ├── yuex-common-ratelimiter/# 接口限流
-│   ├── yuex-common-redis/      # Redis/Redisson 集成
-│   ├── yuex-common-satoken/    # Sa-Token 认证鉴权
-│   ├── yuex-common-security/   # 安全配置 (XSS、CORS、密码策略等)
-│   ├── yuex-common-sensitive/  # 数据脱敏
-│   ├── yuex-common-sms/        # 短信发送 (sms4j)
-│   ├── yuex-common-social/     # 第三方登录 (JustAuth)
-│   ├── yuex-common-sse/        # 服务端推送 (SSE)
-│   ├── yuex-common-translation/# 数据翻译 (ID→名称等)
-│   ├── yuex-common-web/        # Web 层通用配置
-│   └── yuex-common-websocket/  # WebSocket 支持
+├── axdxa-common/                # 📦 公共模块 (25 个子模块)
+│   ├── axdxa-common-bom/        # 依赖版本管理 (BOM)
+│   ├── axdxa-common-core/       # 核心工具类、异常、常量、校验
+│   ├── axdxa-common-doc/        # SpringDoc API 文档 (Swagger)
+│   ├── axdxa-common-encrypt/    # 数据加密 (AES/RSA/SM2/SM4) + API 加解密
+│   ├── axdxa-common-excel/      # Excel 导入导出 (EasyExcel 扩展)
+│   ├── axdxa-common-idempotent/ # 防重复提交
+│   ├── axdxa-common-job/        # SnailJob 分布式任务客户端
+│   ├── axdxa-common-json/       # JSON 工具
+│   ├── axdxa-common-log/        # 操作日志记录
+│   ├── axdxa-common-mail/       # 邮件发送
+│   ├── axdxa-common-mq/         # RabbitMQ 消息队列
+│   ├── axdxa-common-mybatis/    # MyBatis Plus 扩展 (数据权限、自动填充等)
+│   ├── axdxa-common-oss/        # 对象存储 (S3/MinIO)
+│   ├── axdxa-common-ratelimiter/# 接口限流
+│   ├── axdxa-common-redis/      # Redis/Redisson 集成
+│   ├── axdxa-common-satoken/    # Sa-Token 认证鉴权
+│   ├── axdxa-common-security/   # 安全配置 (XSS、CORS、密码策略等)
+│   ├── axdxa-common-sensitive/  # 数据脱敏
+│   ├── axdxa-common-sms/        # 短信发送 (sms4j)
+│   ├── axdxa-common-social/     # 第三方登录 (JustAuth)
+│   ├── axdxa-common-mineru/     # MinerU 云端文档解析（单文件 / 批量 / URL）
+│   ├── axdxa-common-sse/        # 服务端推送 (SSE)
+│   ├── axdxa-common-translation/# 数据翻译 (ID→名称等)
+│   ├── axdxa-common-web/        # Web 层通用配置
+│   └── axdxa-common-websocket/  # WebSocket 支持
 │
-├── yuex-modules/               # 🧩 业务模块
-│   ├── yuex-system/            # 核心系统 (用户/角色/菜单/部门/字典/参数/通知/岗位)
-│   ├── yuex-biz/               # 业务模块 (审批流)
-│   ├── yuex-job/               # 定时任务管理
-│   └── yuex-generator/         # 代码生成器
+├── axdxa-modules/               # 🧩 业务模块
+│   ├── axdxa-system/            # 核心系统 (用户/角色/菜单/部门/字典/参数/通知/岗位)
+│   ├── axdxa-biz/               # 业务模块 (审批流)
+│   ├── axdxa-job/               # 定时任务管理
+│   └── axdxa-generator/         # 代码生成器
 │
-├── yuex-extend/                # 🔌 扩展服务
-│   ├── yuex-monitor-admin/     # Spring Boot Admin 监控 (端口 8010)
-│   └── yuex-snailjob-server/   # SnailJob 调度中心 (端口 8020/17999)
+├── axdxa-extend/                # 🔌 扩展服务
+│   ├── axdxa-monitor-admin/     # Spring Boot Admin 监控 (端口 8010)
+│   └── axdxa-snailjob-server/   # SnailJob 调度中心 (端口 8020/17999)
 │
-├── docs/                       # 📄 模块梳理 / 审计 / 接入记录（如流程模块）
+├── docs/                       # 📄 方案与设计文档（法规条款解析与检索方案等）
 │
 └── script/                     # 🛠 运维脚本
     ├── bin/                    # 启停脚本 (ry.sh / ry.bat)
@@ -91,17 +93,26 @@ YueX-api/
 
 ---
 
+## 设计文档
+
+| 文档 | 说明 |
+|------|------|
+| [法规标准解析与隐患条款检索方案](docs/法规标准解析与隐患条款检索方案.md) | MinerU / AI 独立解析对照、人工可编辑 Markdown 与局部再处理、按条装配、MySQL 8.0 + Milvus 存储与检索（规划中，未实现） |
+| [源仓库法规解析规则分析](docs/legislation-parser-analysis-2026-12-18.md) | 只读分析 `ai-hazard-inspection` 的 legislation 切分规则、测试与差距（移植前调研，未移植） |
+
+---
+
 ## 技术栈
 
 | 层级 | 技术 | 版本 |
 |------|------|------|
-| **后端框架** | Spring Boot | 3.5.15 |
-| **ORM** | MyBatis Plus | 3.5.16 |
-| **认证鉴权** | Sa-Token (JWT) | 1.45.0 |
-| **缓存** | Redisson | 3.52.0 |
+| **后端框架** | Spring Boot | 4.1.4 |
+| **ORM** | MyBatis Plus | 3.5.19 |
+| **认证鉴权** | Sa-Token (JWT) | 1.46.0 |
+| **缓存** | Redisson | 4.8.0 |
 | **数据库** | PostgreSQL 17.12（dev 默认）/ MySQL 8.0 | — |
-| **定时任务** | SnailJob | 1.10.0 |
-| **API 文档** | SpringDoc OpenAPI | 2.8.17 |
+| **定时任务** | SnailJob | 2.0.2 |
+| **API 文档** | SpringDoc OpenAPI | 3.3.0 |
 | **工具库** | Hutool / Apache Commons | 5.8.43 |
 | **对象映射** | MapStruct Plus | 1.5.0 |
 | **Excel** | EasyExcel (Fastexcel) | 1.3.0 |
@@ -113,7 +124,7 @@ YueX-api/
 
 ### 环境要求
 
-- **JDK** 17+
+- **JDK** 21+（`spring.threads.virtual.enabled=true`，已启用虚拟线程）
 - **PostgreSQL** 17+（dev 默认；Docker Compose 的 `postgres17` 为 PostgreSQL 17.12 + pgvector 0.8.7）
 - **MySQL** 8.0+（可选：prod 与存量库使用）
 - **Redis** 7.x
@@ -140,13 +151,13 @@ psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_ry_j
 **MySQL（prod / 存量库）**：`script/sql/ry_vue_5.X.sql` 为应用库基线 V5（2026-12-17 修订：移除 AI 模块、示例模块与演示数据，32 张表；与 PostgreSQL 版同源），`ry_job.sql` 为 SnailJob schema，`20261204_flow_audit_fix.sql` 为增量（已折叠的旧增量不再保留）：
 
 ```bash
-# 1) 建库（脚本本身不含 CREATE DATABASE / USE；库名 yuex-vue 含中划线，SQL 中必须用反引号包裹）
-mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `yuex-vue` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;'
+# 1) 建库（脚本本身不含 CREATE DATABASE / USE；库名 axdxa-vue 含中划线，SQL 中必须用反引号包裹）
+mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `axdxa-vue` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;'
 
 # 2) 应用库基线 + SnailJob schema + 增量脚本
-mysql -u root -p yuex-vue < script/sql/ry_vue_5.X.sql
-mysql -u root -p yuex-vue < script/sql/ry_job.sql
-mysql -u root -p yuex-vue < script/sql/20261204_flow_audit_fix.sql
+mysql -u root -p axdxa-vue < script/sql/ry_vue_5.X.sql
+mysql -u root -p axdxa-vue < script/sql/ry_job.sql
+mysql -u root -p axdxa-vue < script/sql/20261204_flow_audit_fix.sql
 ```
 
 #### 2. 启动后端
@@ -154,9 +165,9 @@ mysql -u root -p yuex-vue < script/sql/20261204_flow_audit_fix.sql
 ```bash
 # dev 默认数据源为 PostgreSQL；如需切 MySQL，修改 application-dev.yml：
 #   取消注释 master 数据源 → primary 改为 master → 确认 MySQL 驱动/连接信息
-cd yuex-admin
+cd axdxa-admin
 mvn spring-boot:run
-# 或使用 IDE 运行 YueXApplication.java
+# 或使用 IDE 运行 AxdxaApplication.java
 # 端口: 8899
 ```
 
@@ -170,36 +181,37 @@ mvn spring-boot:run
 
 ## 模块地图
 
-每个 `yuex-common-*` 模块解决一个横切关注点。开发新功能时，先去对应模块看是否已有能力可用：
+每个 `axdxa-common-*` 模块解决一个横切关注点。开发新功能时，先去对应模块看是否已有能力可用：
 
 | 需求 | 对应模块 | 关键类/注解 |
 |------|----------|------------|
-| 记录操作日志 | `yuex-common-log` | `@Log` → `LogAspect` |
-| 接口限流 | `yuex-common-ratelimiter` | `@RateLimiter` → `RateLimiterAspect` |
-| 防重复提交 | `yuex-common-idempotent` | `@RepeatSubmit` → `RepeatSubmitAspect` |
-| 字段加密存储 | `yuex-common-encrypt` | `@EncryptField` → MyBatis 拦截器自动加解密 |
-| API 传输加密 | `yuex-common-encrypt` | `@ApiEncrypt` → `CryptoFilter` |
-| 数据脱敏 | `yuex-common-sensitive` | `@Sensitive` → Jackson 序列化时自动脱敏 |
-| 字段翻译 | `yuex-common-translation` | `@Translation` → 序列化时自动翻译 |
-| 数据权限 | `yuex-common-mybatis` | `@DataPermission` + `@DataColumn` → SQL 自动拼接 |
-| Excel 导入导出 | `yuex-common-excel` | `@ExcelDictFormat` / `@ExcelEnumFormat` 等 |
-| 对象映射 | `yuex-common-core` | `MapstructUtils` (基于 MapStruct Plus) |
-| 邮件发送 | `yuex-common-mail` | `MailService` |
-| 短信发送 | `yuex-common-sms` | sms4j 框架 |
-| 对象存储 | `yuex-common-oss` | S3 兼容 (MinIO/阿里云/腾讯云等) |
-| 第三方登录 | `yuex-common-social` | JustAuth (QQ/微信/微博/Gitee 等) |
-| WebSocket 推送 | `yuex-common-websocket` | WebSocket 支持 |
-| SSE 推送 | `yuex-common-sse` | 服务端事件推送 |
-| 消息队列 | `yuex-common-mq` | `MqProducer` / `AbstractMqConsumer` / `IdempotentMessageHandler` |
-| 文件内容校验 | `yuex-common-file` | `FileContentValidator` → Tika 类型识别、容器子类型核对 |
+| 记录操作日志 | `axdxa-common-log` | `@Log` → `LogAspect` |
+| 接口限流 | `axdxa-common-ratelimiter` | `@RateLimiter` → `RateLimiterAspect` |
+| 防重复提交 | `axdxa-common-idempotent` | `@RepeatSubmit` → `RepeatSubmitAspect` |
+| 字段加密存储 | `axdxa-common-encrypt` | `@EncryptField` → MyBatis 拦截器自动加解密 |
+| API 传输加密 | `axdxa-common-encrypt` | `@ApiEncrypt` → `CryptoFilter` |
+| 数据脱敏 | `axdxa-common-sensitive` | `@Sensitive` → Jackson 序列化时自动脱敏 |
+| 字段翻译 | `axdxa-common-translation` | `@Translation` → 序列化时自动翻译 |
+| 数据权限 | `axdxa-common-mybatis` | `@DataPermission` + `@DataColumn` → SQL 自动拼接 |
+| Excel 导入导出 | `axdxa-common-excel` | `@ExcelDictFormat` / `@ExcelEnumFormat` 等 |
+| 对象映射 | `axdxa-common-core` | `MapstructUtils` (基于 MapStruct Plus) |
+| 邮件发送 | `axdxa-common-mail` | `MailService` |
+| 短信发送 | `axdxa-common-sms` | sms4j 框架 |
+| 对象存储 | `axdxa-common-oss` | S3 兼容 (MinIO/阿里云/腾讯云等) |
+| 第三方登录 | `axdxa-common-social` | JustAuth (QQ/微信/微博/Gitee 等) |
+| WebSocket 推送 | `axdxa-common-websocket` | WebSocket 支持 |
+| SSE 推送 | `axdxa-common-sse` | 服务端事件推送 |
+| 消息队列 | `axdxa-common-mq` | `MqProducer` / `AbstractMqConsumer` / `IdempotentMessageHandler` |
+| 文档解析（PDF/Word/PPT → Markdown） | `axdxa-common-mineru` | `MineruApiClient` / `MineruParseService`（单文件 / 批量 / URL 三种入口） |
+| 文件内容校验 | `axdxa-common-file` | `FileContentValidator` → Tika 类型识别、容器子类型核对 |
 
 ---
 
 ## 文件上传与内容校验
 
-`yuex-common-file` 自动装配 `FileContentValidator`，仅引入 Tika Core。`SysOssServiceImpl` 在写入对象存储前统一校验 `MultipartFile`、`File` 和业务字节上传，头像和 Excel 图片导入复用同一服务。Excel 导入以 `jpg/jpeg` 为入口约束，将有效 JPEG 按标准 `image/jpeg` 保存；历史文件按当时的后缀规则匹配。
+`axdxa-common-file` 自动装配 `FileContentValidator`，仅引入 Tika Core。`SysOssServiceImpl` 在写入对象存储前统一校验 `MultipartFile`、`File` 和业务字节上传，头像和 Excel 图片导入复用同一服务。Excel 导入以 `jpg/jpeg` 为入口约束，将有效 JPEG 按标准 `image/jpeg` 保存；历史文件按当时的后缀规则匹配。
 
-- 配置 `yuex.file-validation.enabled` 默认 `true`；`allowed-extensions` 留空使用内置白名单（图片、文档、归档、音视频），有值则只允许其与本次入口交集的扩展名。未支持扩展名稍后增加时，同时更新校验器的格式声明和测试。
+- 配置 `axdxa.file-validation.enabled` 默认 `true`；`allowed-extensions` 留空使用内置白名单（图片、文档、归档、音视频），有值则只允许其与本次入口交集的扩展名。未支持扩展名稍后增加时，同时更新校验器的格式声明和测试。
 - 不以扩展名或客户端 MIME 直接放行：图片、PDF 等同时核对魔数与 Tika 识别结果；`txt` 拒绝 HTML/SVG/XML 标记和 NUL 字符；`docx/xlsx/pptx/ofd` 通过 ZIP 包目录确认真实子类型，普通 ZIP 不能冒充文档；旧版 `doc/xls/ppt` 只验证 OLE2 容器。Tika 只做文件身份校验，不做病毒扫描、内容消毒、PDF 脚本清除、音视频编码检查或宏隔离。`readBytes` 等明确按业务语义读取内容的内部接口不属于上传入口。
 - OSS 存储与扩展元数据使用通过校验的规范 MIME，不直接信任客户端上传类型；下载沿用原有附件响应头。
 
@@ -207,7 +219,7 @@ mvn spring-boot:run
 
 ## 消息队列 (MQ)
 
-基于 `yuex-common-mq` 集成 RabbitMQ，默认关闭（`mq.enabled=false`），需在 `application-*.yml` 中开启并配置连接信息。业务队列/交换机命名统一以 `amqp-` 开头。
+基于 `axdxa-common-mq` 集成 RabbitMQ，默认关闭（`mq.enabled=false`），需在 `application-*.yml` 中开启并配置连接信息。业务队列/交换机命名统一以 `amqp-` 开头。
 
 | 能力 | 关键类 | 说明 |
 |------|--------|------|
@@ -217,7 +229,7 @@ mvn spring-boot:run
 | 失败重试 | 容器 `RetryTemplate` | 消费异常自动重试，次数由 `consumer.max-attempts` 控制 |
 | 死信处理 | `setDefaultRequeueRejected(false)` + DLX | 重试耗尽拒绝且不重新入队，路由到死信队列 |
 
-**使用示例**（真实业务落地见 `cn.yuex.biz.mq` 包，即下方「业务落地：消息通知」）：
+**使用示例**（真实业务落地见 `cn.axdxa.biz.mq` 包，即下方「业务落地：消息通知」）：
 
 - **生产者**：注入 `MqProducer` 发送；`MqUtils` 静态方法适用于非 Spring Bean 场景。`MqProducer` 仅在 `mq.enabled=true` 时注册为 Bean，业务代码按需注入，勿声明为必需依赖
 
@@ -246,7 +258,7 @@ MqUtils.sendDelayed("amqp-biz-message-exchange", "amqp-biz-message-routing-key",
 
 ### 业务落地：消息通知（站内信 + SSE）
 
-`cn.yuex.biz.mq` 是基于上述机制的第一个业务落地示例，业务代码发站内信统一走它：
+`cn.axdxa.biz.mq` 是基于上述机制的第一个业务落地示例，业务代码发站内信统一走它：
 
 | 类 | 说明 |
 |----|------|
@@ -284,6 +296,84 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 
 ---
 
+## 文档解析（MinerU）
+
+`axdxa-common-mineru` 封装 MinerU 官方云端「精准解析 API」v4（[接口文档](https://mineru.net/apiManage/docs)），
+把 PDF / 图片 / Word / PPT 转成 Markdown + 版面 JSON，供资料库、条款切分、附件预览等业务复用。
+**引入即装配**（`MineruAutoConfiguration`），未配置 Token 也能启动，首次调用才快速失败。
+
+### 能力与边界
+
+| 能力 | 入口 | 云端接口 |
+|------|------|----------|
+| 单文件（可指定页码） | `MineruParseService#parse(content, fileName[, startPageId, endPageId])` | `POST /file-urls/batch`（1 个文件）→ 上传 → 批量查询 |
+| 本地文件批量 | `MineruParseService#parseBatch(List<MineruFile>)` | 同上，一次申请多个上传链接 |
+| 远程 URL 批量（文件已在 OSS/CDN） | `MineruParseService#parseUrls(List<MineruUrl>)` | `POST /extract/task/batch` → 批量查询 |
+| 结果 | `MineruParseResult`（`findMarkdown()` / `findLayoutJson()` / `findContaining()`） | 下载 `full_zip_url` 解包 |
+| 健康探测 | `MineruApiClient#health()` | `GET /extract/task/{未知任务}`（只读、不消耗额度） |
+| 续查已提交任务 | `MineruParseService#awaitBatch(batchId, fileNames)` | 不重新提交，按 `batchId` 继续轮询并下载 |
+
+**官方限制（模块内提前校验或透传云端错误）**：单文件 ≤ 200MB、≤ 600 页；单次批量 ≤ 200 个文件，超过请分批；
+上传链接有效期 24 小时；上传 `PUT` 不得带 `Content-Type`；结果下载不带 `Authorization`。
+
+| 本模块约定 | 说明 |
+|------------|------|
+| 批量不启用兜底模型 | 单文件失败时可按配置换 `fallback-model-version` 重跑一次；批量只返回逐项结果，避免整批重复消耗额度 |
+| 批量不支持统一页码 | `page_ranges` 是逐文件参数，批量入口按整份文件解析；需要页码请调单文件入口 |
+| 单项失败隔离 | 批量结果 `MineruBatchResult#files()` 逐项给出 `success()` / `errorMessage()`，失败项不影响成功项 |
+| 不落库、不落 OSS | 产物字节直接返回，业务自行写 `ISysOssService` / 自己的表，避免公共模块反向依赖业务模块 |
+| 不做 callback | 云端支持回调通知，本模块统一用轮询，避免回调地址与鉴权在公共模块里硬编码 |
+
+### 配置
+
+| 配置项 | 默认 | 说明 |
+|--------|------|------|
+| `mineru.base-url` | `https://mineru.net` | 客户端自动补 `/api/v4` |
+| `mineru.token` | 空 | **只从环境变量 `MINERU_API_TOKEN` 注入**；为空时调用报错、健康检查返回 `misconfigured` |
+| `mineru.model-version` | `vlm` | `vlm` / `pipeline` / `MinerU-HTML`；旧名 `hybrid`、`vlm-engine` 自动归一化为 `vlm` |
+| `mineru.fallback-model-version` | 空 | 单文件失败兜底模型；空或与主模型相同表示关闭 |
+| `mineru.ocr-enabled` | `false` | 扫描件需开启 |
+| `mineru.language` | `ch` | 仅 `pipeline` / `vlm` 有效 |
+| `mineru.formula-enable` / `mineru.table-enable` | `true` | 公式 / 表格识别 |
+| `mineru.extra-formats` | 空 | 额外导出 `docx` / `html` / `latex`，其他值忽略并 warn；`MinerU-HTML` 源文件不发送 |
+| `mineru.max-batch-files` | `200` | 单次批量上限，实际生效取与官方 200 的较小值 |
+| `mineru.max-file-size-bytes` | `209715200`（200MB） | 单文件大小预检；只能配得更小，配大仍按官方 200MB 生效 |
+| `mineru.poll-interval` / `mineru.parse-timeout` | `3000` ms / `1500` s | 轮询间隔与整体超时（超时消息含 batchId，便于控制台排查） |
+| `mineru.connect-timeout` / `mineru.read-timeout` | `5000` / `300000` ms | 读取超时下限 60 秒，覆盖大文件上传与 ZIP 下载 |
+| `mineru.no-cache` / `mineru.cache-tolerance` | `false` / `900` s | 仅 URL 模式：是否绕过云端 URL 缓存及其容忍时间 |
+
+### 使用示例
+
+```java
+// 单文件（需指定页码时传 0 起始的起止页）
+MineruParseResult one = mineruParseService.parse(bytes, "标准.pdf", 0, 9);
+String markdown = new String(one.findMarkdown(), StandardCharsets.UTF_8);
+byte[] layout = one.findLayoutJson();      // 版面结构（v4 为 layout.json）
+
+// 本地文件批量（逐项结果，单项失败不影响其它项）
+MineruBatchResult batch = mineruParseService.parseBatch(List.of(
+    new MineruFile("a.pdf", aBytes),
+    new MineruFile("b.pdf", bBytes)));
+for (MineruFileOutcome item : batch.files()) {
+    if (item.success()) {
+        // item.result().findMarkdown() → 自己入库 / 写 OSS
+    } else {
+        log.warn("解析失败：{}，{}", item.fileName(), item.errorMessage());
+    }
+}
+
+// 已入库文件走 URL 模式，省掉一次本地上传
+mineruParseService.parseUrls(List.of(new MineruUrl(ossUrl, "biz-1001", "标准.pdf")));
+```
+
+> ⚠️ `parseTimeout` 是**同步阻塞**等待（含排队），Web 请求里不要直接调用整批大文件解析；
+> 长任务请交给异步任务（如 SnailJob / 线程池）后用 `batchId` 续查。
+>
+> 错误提示已按官方错误码补齐中文说明（`-60005` 文件超 200MB、`-60006` 页数超限、`-60012` 任务不存在、
+> `-60019` HTML 额度不足、`-60022` 网页读取失败等），异常 `detailMessage` 保留云端原始响应，便于排查。
+
+---
+
 ## 模块间数据访问规则
 
 > **硬性规则**: 业务模块之间不允许直接注入对方 Mapper 或写 SQL JOIN 联表查询。
@@ -292,7 +382,7 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 |------|------|
 | 禁止跨模块注入 Mapper / 业务查询联表 | 业务模块不能直接注入其他模块的 Mapper；业务查询不允许联表关联 `system` 模块的表（尤其 `sys_user` 用户表、`sys_dept` 部门表）；**统计分析场景可以联表** |
 | 可以调用 service 接口 | 跨模块取数可调用对方模块的 service 接口，但不得绕过 service 直接注入其 Mapper |
-| 优先通用能力接口 | 用户/部门/角色/字典/参数/OSS 等通用能力优先用 `cn.yuex.common.core.service.*`（如 `UserService`、`DeptService`、`RoleService`）；该包内没有的能力直接调对方 service 接口即可，无需新建通用接口 |
+| 优先通用能力接口 | 用户/部门/角色/字典/参数/OSS 等通用能力优先用 `cn.axdxa.common.core.service.*`（如 `UserService`、`DeptService`、`RoleService`）；该包内没有的能力直接调对方 service 接口即可，无需新建通用接口 |
 
 > 示例：其他模块查用户昵称应调用 `UserService.selectUserNicksByIds()`，不能 `SysUserMapper.selectList()` 或 `LEFT JOIN sys_user`。
 >
@@ -310,10 +400,10 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 
 | 端 | 包路径 | 类名规则 | 示例 |
 |------|--------|---------|------|
-| 管理端 | `cn.yuex.system.controller.admin`（`system`/`monitor` 子包） | `SysXxxController` | `SysUserController` → `/system/user/**` |
-| 用户端 | `cn.yuex.system.controller.client` | `AppXxxController` | `AppSysUserController` → `/client/system/user/**` |
-| 管理端认证 | `cn.yuex.web.controller.admin` | `AuthController` 等 | `/auth/**` |
-| 用户端认证 | `cn.yuex.web.controller.client` | `AppXxxController` | `AppAuthController` → `/client/auth/**` |
+| 管理端 | `cn.axdxa.system.controller.admin`（`system`/`monitor` 子包） | `SysXxxController` | `SysUserController` → `/system/user/**` |
+| 用户端 | `cn.axdxa.system.controller.client` | `AppXxxController` | `AppSysUserController` → `/client/system/user/**` |
+| 管理端认证 | `cn.axdxa.web.controller.admin` | `AuthController` 等 | `/auth/**` |
+| 用户端认证 | `cn.axdxa.web.controller.client` | `AppXxxController` | `AppAuthController` → `/client/auth/**` |
 
 ### 路径映射示例
 
@@ -343,8 +433,8 @@ bizMessageProducer.send(message, List.of(userId1, userId2));
 
 | 场景 | 规则 | 实现位置 |
 |------|------|---------|
-| 管理端登录 `/auth/login` | 仅 `sys_user`，`app_user` 拒绝 | `cn.yuex.web.controller.admin.AuthController` |
-| 用户端登录 `/client/auth/login` | `app_user` 与 `sys_user` 均可 | `cn.yuex.web.controller.client.AppAuthController` |
+| 管理端登录 `/auth/login` | 仅 `sys_user`，`app_user` 拒绝 | `cn.axdxa.web.controller.admin.AuthController` |
+| 用户端登录 `/client/auth/login` | `app_user` 与 `sys_user` 均可 | `cn.axdxa.web.controller.client.AppAuthController` |
 | 用户端注册 `/client/auth/register` | 强制 `userType = app_user`（管理端无注册入口），注册成功后默认授予「散户」角色（`role_key = app_user`） | `AppAuthController` / `SysUserServiceImpl#registerUser` |
 | 访问管理端接口 `/system/**` 等 | `app_user` 一律拒绝（无论是否被分配权限） | `SecurityConfig` 拦截器 |
 | 访问用户端接口 `/client/**` | `sys_user` / `app_user` 均可 | `/client/**` 已加入 `security.excludes` |
@@ -368,9 +458,9 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 
 ## 数据库表规范
 
-> **业务表命名规范**: 业务模块（非 `yuex-system`）新增数据库表，表名**必须以 `biz_` 开头**（如 `biz_contractor`、`biz_contractor_user`），与系统核心表 `sys_*` 区分；实体类、Mapper、Service 等 Java 类命名不受此限制。
+> **业务表命名规范**: 业务模块（非 `axdxa-system`）新增数据库表，表名**必须以 `biz_` 开头**（如 `biz_contractor`、`biz_contractor_user`），与系统核心表 `sys_*` 区分；实体类、Mapper、Service 等 Java 类命名不受此限制。
 
-### yuex-system 管理的数据库表 (23 张)
+### axdxa-system 管理的数据库表 (23 张)
 
 | 表名 | 实体类 | 说明 |
 |------|--------|------|
@@ -398,7 +488,7 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 | `sys_quick_entry` | `SysQuickEntry` | 常用功能条目表（首页快捷入口目录，图标存 `sys_oss.oss_id`；`path` 是 PC 端跳转地址，`app_path` 是移动端路由（选填，两端路径格式不同故分开存）） |
 | `sys_user_quick_entry` | `SysUserQuickEntry` | 用户常用功能个性化表（记录的显隐与排序覆盖，无覆盖行时回落 `is_default`） |
 
-### yuex-biz 管理的数据库表 (7 张)
+### axdxa-biz 管理的数据库表 (7 张)
 
 | 表名 | 实体类 | 说明 |
 |------|--------|------|
@@ -435,7 +525,7 @@ if (UserType.APP_USER.equals(LoginHelper.getUserType())) {
 ### 1. `@Log` — 操作日志记录
 
 ```java
-// 来自: yuex-common-log
+// 来自: axdxa-common-log
 @Log(title = "用户管理", businessType = BusinessType.INSERT, operatorType = OperatorType.MANAGE)
 @PostMapping("/add")
 public R<Void> add(@RequestBody SysUser user) { ... }
@@ -457,7 +547,7 @@ public R<Void> add(@RequestBody SysUser user) { ... }
 ### 2. `@RateLimiter` — 接口限流
 
 ```java
-// 来自: yuex-common-ratelimiter
+// 来自: axdxa-common-ratelimiter
 @RateLimiter(key = "#loginBody.username", time = 60, count = 5, limitType = LimitType.IP)
 @PostMapping("/login")
 public R<LoginUser> login(@RequestBody LoginBody loginBody) { ... }
@@ -478,7 +568,7 @@ public R<LoginUser> login(@RequestBody LoginBody loginBody) { ... }
 ### 3. `@RepeatSubmit` — 防重复提交
 
 ```java
-// 来自: yuex-common-idempotent
+// 来自: axdxa-common-idempotent
 @RepeatSubmit(interval = 5000, message = "请勿重复提交")
 @PostMapping("/save")
 public R<Void> save(@RequestBody SysUser user) { ... }
@@ -499,7 +589,7 @@ public R<Void> save(@RequestBody SysUser user) { ... }
 ### 4. `@Sensitive` — 数据脱敏
 
 ```java
-// 来自: yuex-common-sensitive
+// 来自: axdxa-common-sensitive
 public class SysUser {
     @Sensitive(strategy = SensitiveStrategy.PHONE)
     private String phoneNumber;   // 序列化时自动脱敏: 138****1234
@@ -532,7 +622,7 @@ public class SysUser {
 ### 5. `@EncryptField` — 字段数据库加密存储
 
 ```java
-// 来自: yuex-common-encrypt
+// 来自: axdxa-common-encrypt
 public class SensitiveRecord {
     @EncryptField(algorithm = AlgorithmType.AES)
     private String secretData;          // 入库自动加密，出库自动解密
@@ -561,7 +651,7 @@ public class SensitiveRecord {
 ### 6. `@ApiEncrypt` — API 传输加密
 
 ```java
-// 来自: yuex-common-encrypt
+// 来自: axdxa-common-encrypt
 @ApiEncrypt(response = true)  // response=true 表示响应也加密
 @PostMapping("/sensitive-api")
 public R<String> handleSensitiveData(@RequestBody String encrypted) { ... }
@@ -597,7 +687,7 @@ public R<String> handleSensitiveData(@RequestBody String encrypted) { ... }
 ### 7. `@Translation` — 数据翻译 (ID→名称)
 
 ```java
-// 来自: yuex-common-translation
+// 来自: axdxa-common-translation
 public class OperLogVO {
     @Translation(type = "USER_ID_TO_NAME", mapper = "operUserId")  // 翻译字段
     private Long operUserId;       // 原始值: 1
@@ -616,16 +706,16 @@ public class OperLogVO {
 
 **扩展**: 实现 `TranslationInterface` 并加 `@TranslationType("YOUR_TYPE")` 即可注册新的翻译类型。
 
-> ⚠️ 翻译实现类没有 `@Component`，靠 `yuex-common-translation` 的 `META-INF/spring/...AutoConfiguration.imports` 逐行注册 —— **新增实现类必须把全限定名加进该文件**，否则 `TranslationConfig` 拿不到这个 Bean，注解静默不翻译（不报错、值为 null）。
+> ⚠️ 翻译实现类没有 `@Component`，靠 `axdxa-common-translation` 的 `META-INF/spring/...AutoConfiguration.imports` 逐行注册 —— **新增实现类必须把全限定名加进该文件**，否则 `TranslationConfig` 拿不到这个 Bean，注解静默不翻译（不报错、值为 null）。
 >
-> 翻译实现依赖 `cn.yuex.common.core.service.*` 里的通用能力接口（common 模块不能反向依赖业务模块），所以给新实体加翻译要连做三件事：common-core 加能力接口 → 业务模块的 ServiceImpl 实现它 → translation 模块加实现类并注册。
+> 翻译实现依赖 `cn.axdxa.common.core.service.*` 里的通用能力接口（common 模块不能反向依赖业务模块），所以给新实体加翻译要连做三件事：common-core 加能力接口 → 业务模块的 ServiceImpl 实现它 → translation 模块加实现类并注册。
 
 ---
 
 ### 8. `@DataPermission` + `@DataColumn` — 数据权限
 
 ```java
-// 来自: yuex-common-mybatis
+// 来自: axdxa-common-mybatis
 @DataPermission({
     @DataColumn(key = "deptName", value = "dept_id"),
     @DataColumn(key = "userName", value = "user_id")
@@ -642,7 +732,7 @@ List<SysUser> selectUserList();
 
 ### 9. Excel 相关注解
 
-所有注解在 `yuex-common-excel` 模块中，与 EasyExcel 配合使用。
+所有注解在 `axdxa-common-excel` 模块中，与 EasyExcel 配合使用。
 
 | 注解 | 作用 | 示例 |
 |------|------|------|
@@ -720,14 +810,14 @@ ExcelResult<FooImportVo> result = ExcelUtil.importExcel(new ByteArrayInputStream
 
 | 参与者 | 位置 | 说明 |
 |--------|------|------|
-| `@ExcelImage` | `cn.yuex.common.excel.annotation` | 标注图片列（导入导出通用）。`columnWidth`（字符数，默认 23）/ `rowHeight`（磅，默认 80）控制单张图占的单元格尺寸，仅导出侧生效；`columns`（横向跨度，默认 1）大于 1 时表头合并成一段（多行表头下跨全部表头行）、图片从左到右排满换行，导入按这段列区间取图 —— **跨多列的字段必须是最后一个 `@ExcelProperty` 字段**（构造处理器时直接抛 `ServiceException`） |
-| `ExcelImageResolver` | `cn.yuex.common.excel.core` | 导出取值器：`byte[] resolve(String value)`，返回 null 则单元格留空；字段存多张图时覆写默认方法 `List<byte[]> resolveAll(String value)`，返回几张就按 `columns` 横向排几张（一行排满再换行，行高按行数放大）；excel 模块不依赖任何存储 |
-| `ExcelImageWriteHandler` | `cn.yuex.common.excel.handler` | 导出处理器：`afterCellDataConverted` 注入图片（多张按 `relative` 列偏移横向排、`top/bottom` 磅偏移换行），`afterCellDispose` 合并表头（「全部表头行 × N 列」的矩形块，先删掉与它相交的自动纵向合并区）、设整段列宽与「行数 × 行高」行高（否则被 `LongestMatchColumnWidthStyleStrategy` 按表头文字压扁）；取值器传 null 时只做表头合并与列宽（导出空模板用） |
-| `ExcelImageUploader` | `cn.yuex.common.excel.core` | 导入存图器：`String upload(String fieldName, byte[] bytes)`，一张图调一次，返回写回字段的值（典型为 OSS ID），返回 null 则这一张略过；可选钩子 `void rollback(String fieldName, String value)`（默认空实现）在行失败时逐张回滚本行已存的图片（一格多图时每张回调一次），实现方不必自己拆逗号 |
-| `ExcelImageImportListener` | `cn.yuex.common.excel.core` | 导入监听器基类：按 `@ExcelImage` 认列（列名取 `@ExcelProperty`，没写则回落字段名），按**表头合并区**求列区间（没合并时按 `columns` 兜底），把该行这段列里的**全部图片**逐张存图、返回值以英文逗号拼接后回填；图片既认 POI drawing 的浮动图，也认 WPS `DISPIMG` 与 Excel 365 富值的「嵌入单元格」图片（`.xlsx` 包级解析）。默认在 `saveData` 之前按 Default 组跑 JSR-303 校验（四参构造器可关），失败行回调 `rollback` 清理；子类只实现 `saveData` |
-| `ExcelEmbeddedImageReader` | `cn.yuex.common.excel.core` | 包内工具：从 `XSSFSheet` 读「嵌入单元格」图片 —— WPS 走 `xl/cellimages.xml`（单元格公式 `DISPIMG("ID_xxx",1)`）+ 其 rels，Excel 365 走 `xl/metadata.xml` → `xl/richData/*`（单元格 `vm` 属性）；两种格式并存时都解析，失败只 warn 不中断导入 |
-| `OssImageResolver` | `cn.yuex.biz.oss` | OSS ID → 图片字节：`resolve` 取第一张、`resolveAll` 取逗号分隔的全部（导出走后者，按 `columns` 横向排列；单张读失败只跳过这一张，不中断导出），可直接复用 |
-| `OssImageUploader` | `cn.yuex.biz.oss` | 图片字节 → OSS ID（导入用；上传失败直接抛异常计入该行失败，不静默丢图）；行失败时按 ossId 调 `ISysOssService#deleteWithValidByIds` 删掉刚上传的对象，可直接复用 |
+| `@ExcelImage` | `cn.axdxa.common.excel.annotation` | 标注图片列（导入导出通用）。`columnWidth`（字符数，默认 23）/ `rowHeight`（磅，默认 80）控制单张图占的单元格尺寸，仅导出侧生效；`columns`（横向跨度，默认 1）大于 1 时表头合并成一段（多行表头下跨全部表头行）、图片从左到右排满换行，导入按这段列区间取图 —— **跨多列的字段必须是最后一个 `@ExcelProperty` 字段**（构造处理器时直接抛 `ServiceException`） |
+| `ExcelImageResolver` | `cn.axdxa.common.excel.core` | 导出取值器：`byte[] resolve(String value)`，返回 null 则单元格留空；字段存多张图时覆写默认方法 `List<byte[]> resolveAll(String value)`，返回几张就按 `columns` 横向排几张（一行排满再换行，行高按行数放大）；excel 模块不依赖任何存储 |
+| `ExcelImageWriteHandler` | `cn.axdxa.common.excel.handler` | 导出处理器：`afterCellDataConverted` 注入图片（多张按 `relative` 列偏移横向排、`top/bottom` 磅偏移换行），`afterCellDispose` 合并表头（「全部表头行 × N 列」的矩形块，先删掉与它相交的自动纵向合并区）、设整段列宽与「行数 × 行高」行高（否则被 `LongestMatchColumnWidthStyleStrategy` 按表头文字压扁）；取值器传 null 时只做表头合并与列宽（导出空模板用） |
+| `ExcelImageUploader` | `cn.axdxa.common.excel.core` | 导入存图器：`String upload(String fieldName, byte[] bytes)`，一张图调一次，返回写回字段的值（典型为 OSS ID），返回 null 则这一张略过；可选钩子 `void rollback(String fieldName, String value)`（默认空实现）在行失败时逐张回滚本行已存的图片（一格多图时每张回调一次），实现方不必自己拆逗号 |
+| `ExcelImageImportListener` | `cn.axdxa.common.excel.core` | 导入监听器基类：按 `@ExcelImage` 认列（列名取 `@ExcelProperty`，没写则回落字段名），按**表头合并区**求列区间（没合并时按 `columns` 兜底），把该行这段列里的**全部图片**逐张存图、返回值以英文逗号拼接后回填；图片既认 POI drawing 的浮动图，也认 WPS `DISPIMG` 与 Excel 365 富值的「嵌入单元格」图片（`.xlsx` 包级解析）。默认在 `saveData` 之前按 Default 组跑 JSR-303 校验（四参构造器可关），失败行回调 `rollback` 清理；子类只实现 `saveData` |
+| `ExcelEmbeddedImageReader` | `cn.axdxa.common.excel.core` | 包内工具：从 `XSSFSheet` 读「嵌入单元格」图片 —— WPS 走 `xl/cellimages.xml`（单元格公式 `DISPIMG("ID_xxx",1)`）+ 其 rels，Excel 365 走 `xl/metadata.xml` → `xl/richData/*`（单元格 `vm` 属性）；两种格式并存时都解析，失败只 warn 不中断导入 |
+| `OssImageResolver` | `cn.axdxa.biz.oss` | OSS ID → 图片字节：`resolve` 取第一张、`resolveAll` 取逗号分隔的全部（导出走后者，按 `columns` 横向排列；单张读失败只跳过这一张，不中断导出），可直接复用 |
+| `OssImageUploader` | `cn.axdxa.biz.oss` | 图片字节 → OSS ID（导入用；上传失败直接抛异常计入该行失败，不静默丢图）；行失败时按 ossId 调 `ISysOssService#deleteWithValidByIds` 删掉刚上传的对象，可直接复用 |
 
 > 仅支持 xlsx（POI 的 XSSF 模型，且 `CellExtraTypeEnum` 不含 PICTURE，图片只能由 POI 自己开工作簿读）。
 > `@ExcelImage` 的导入字段**必须是 String**，否则监听器构造时即抛 `ServiceException`。
@@ -749,7 +839,7 @@ ExcelUtil.exportExcel(list, "导入模板", FooImportVo.class, response,
 
 | 类 | 位置 | 说明 |
 |----|------|------|
-| `ExcelColumnWidthWriteHandler` | `cn.yuex.common.excel.handler` | 固定列宽：把 `@ColumnWidth` 声明的列宽晚一步写回（`order = FILL_STYLE`）。**光「注册在内置处理器之后」不够** —— 实测按默认顺序注册，写出的文件里仍是按内容算的宽度，必须抬高 order 才生效；只在表头行与首个数据行上设置，未标注解的列不干预 |
+| `ExcelColumnWidthWriteHandler` | `cn.axdxa.common.excel.handler` | 固定列宽：把 `@ColumnWidth` 声明的列宽晚一步写回（`order = FILL_STYLE`）。**光「注册在内置处理器之后」不够** —— 实测按默认顺序注册，写出的文件里仍是按内容算的宽度，必须抬高 order 才生效；只在表头行与首个数据行上设置，未标注解的列不干预 |
 
 > 表头**行高**不用处理器：类上标 `@HeadRowHeight(n)`（磅）原生生效（没有任何内置处理器去改行高）。`@ContentRowHeight(n)` 是数据行行高，同样原生生效。
 > `ExcelImageWriteHandler`（图片列）自己设列宽行高，与上面这套无关。
@@ -760,10 +850,10 @@ ExcelUtil.exportExcel(list, "导入模板", FooImportVo.class, response,
 
 | 切面 | 注解 | 位置 | 说明 |
 |------|------|------|------|
-| `LogAspect` | `@Log` | `yuex-common-log` | 环绕通知，记录操作日志 |
-| `RateLimiterAspect` | `@RateLimiter` | `yuex-common-ratelimiter` | 前置通知，限流校验 |
-| `RepeatSubmitAspect` | `@RepeatSubmit` | `yuex-common-idempotent` | 前置+后置，防重复提交 |
-| `DataPermissionPointcutAdvisor` | `@DataPermission` | `yuex-common-mybatis` | 前置设置数据权限上下文 |
+| `LogAspect` | `@Log` | `axdxa-common-log` | 环绕通知，记录操作日志 |
+| `RateLimiterAspect` | `@RateLimiter` | `axdxa-common-ratelimiter` | 前置通知，限流校验 |
+| `RepeatSubmitAspect` | `@RepeatSubmit` | `axdxa-common-idempotent` | 前置+后置，防重复提交 |
+| `DataPermissionPointcutAdvisor` | `@DataPermission` | `axdxa-common-mybatis` | 前置设置数据权限上下文 |
 
 ---
 
@@ -773,15 +863,15 @@ ExcelUtil.exportExcel(list, "导入模板", FooImportVo.class, response,
 
 | 注解 | 来源模块 | 说明 |
 |------|----------|------|
-| `@Xss` | `yuex-common-core` | 禁止 HTML 脚本注入 |
-| `@JsonPattern` | `yuex-common-json` | 校验字符串是否为合法 JSON (可限制 Object/Array) |
-| `@EnumPattern` | `yuex-common-core` | 校验值是否在枚举类中 |
-| `@DictPattern` | `yuex-common-core` | 校验值是否为有效字典条目 |
+| `@Xss` | `axdxa-common-core` | 禁止 HTML 脚本注入 |
+| `@JsonPattern` | `axdxa-common-json` | 校验字符串是否为合法 JSON (可限制 Object/Array) |
+| `@EnumPattern` | `axdxa-common-core` | 校验值是否在枚举类中 |
+| `@DictPattern` | `axdxa-common-core` | 校验值是否为有效字典条目 |
 
 ### 校验分组 (用于 `@Validated`)
 
 ```java
-// 接口类在 yuex-common-core/validate/ 下
+// 接口类在 axdxa-common-core/validate/ 下
 @Validated(AddGroup.class)   // 新增场景
 @Validated(EditGroup.class)  // 修改场景
 @Validated(QueryGroup.class) // 查询场景
@@ -811,7 +901,7 @@ public class SysUser {
 
 > 所有工具类在使用前请先检查 — 避免重复造轮子。
 
-### yuex-common-core 核心工具
+### axdxa-common-core 核心工具
 
 | 工具类 | 包路径 | 说明 |
 |--------|--------|------|
@@ -840,13 +930,13 @@ public class SysUser {
 
 | 类 | 模块 | 说明 |
 |----|------|------|
-| `R<T>` | `yuex-common-core` | 统一响应体 — `R.ok(data)` / `R.fail(code, msg)` |
-| `ServiceException` | `yuex-common-core` | 通用业务异常 |
-| `LoginUser` | `yuex-common-core` | 登录用户模型 |
-| `GlobalConstants` | `yuex-common-core` | Redis Key 前缀 (限流/防重/锁) |
-| `HttpStatus` | `yuex-common-core` | HTTP 状态码常量 |
-| `CacheConstants` / `CacheNames` | `yuex-common-core` | 缓存 Key 与缓存名 |
-| `YmlPropertySourceFactory` | `yuex-common-core` | 支持 `@PropertySource` 加载 YAML |
+| `R<T>` | `axdxa-common-core` | 统一响应体 — `R.ok(data)` / `R.fail(code, msg)` |
+| `ServiceException` | `axdxa-common-core` | 通用业务异常 |
+| `LoginUser` | `axdxa-common-core` | 登录用户模型 |
+| `GlobalConstants` | `axdxa-common-core` | Redis Key 前缀 (限流/防重/锁) |
+| `HttpStatus` | `axdxa-common-core` | HTTP 状态码常量 |
+| `CacheConstants` / `CacheNames` | `axdxa-common-core` | 缓存 Key 与缓存名 |
+| `YmlPropertySourceFactory` | `axdxa-common-core` | 支持 `@PropertySource` 加载 YAML |
 
 ---
 
@@ -863,7 +953,7 @@ Constants.ADMIN_ID            // 管理员用户 ID
 ```java
 GlobalConstants.RATE_LIMIT_KEY      // 限流 key 前缀
 GlobalConstants.REPEAT_SUBMIT_KEY   // 防重复提交 key 前缀
-GlobalConstants.GLOBAL_REDIS_KEY    // 全局 key 前缀: "yuex:"
+GlobalConstants.GLOBAL_REDIS_KEY    // 全局 key 前缀: "axdxa:"
 GlobalConstants.RPC_MAPPER_KEY      // RPC Mapper 扫描包
 ```
 
@@ -914,7 +1004,7 @@ RegexConstants.PHONE            // 手机号
 
 ### `FlowNotifyConstants` — 流程站内信跳转地址
 
-`cn.yuex.biz.flow.constant`，流程通知消息（站内信）的 PC / App 跳转地址。
+`cn.axdxa.biz.flow.constant`，流程通知消息（站内信）的 PC / App 跳转地址。
 
 ```java
 FlowNotifyConstants.FLOW_TODO_URL            // PC 流程待办页 /flow/flowTodo（通知审批人看新任务）
@@ -956,17 +1046,17 @@ RuntimeException
 
 | 异常类 | 模块 | 用途 | 使用频率 | 选择时机 |
 |--------|------|------|----------|----------|
-| **`ServiceException`** | `yuex-common-core` | 通用业务逻辑错误 | ⭐⭐⭐⭐⭐ 最常用 | 默认首选，90% 的业务错误场景用这个 |
-| **`UserException`** | `yuex-common-core` | 用户认证/登录相关 | ⭐⭐⭐ 常用 | 登录流程中的用户相关错误 |
-| **`CaptchaException`** | `yuex-common-core` | 验证码校验失败 | ⭐⭐ 偶尔 | 验证码错误时 |
-| **`CaptchaExpireException`** | `yuex-common-core` | 验证码已过期 | ⭐⭐ 偶尔 | 验证码过期时 |
-| **`OssException`** | `yuex-common-oss` | OSS 存储操作失败 | ⭐⭐ 偶尔 | 文件上传/下载/删除出错时 |
-| **`SseException`** | `yuex-common-core` | SSE 推送异常 | ⭐ 预留 | （预留，当前代码中未主动抛出） |
-| **`FileException`** | `yuex-common-core` | 文件操作异常基类 | — 预留 | （预留基类，不直接使用） |
-| **`FileValidationException`** | `yuex-common-file` | 上传内容、类型或扩展名校验失败 | ⭐ 常用 | 由 `FileContentValidator` 抛出，由全局异常处理器返回对应文案 |
-| **`FileSizeLimitExceededException`** | `yuex-common-core` | 文件大小超限 | — 预留 | （预留，不直接使用） |
-| **`FileNameLengthLimitExceededException`** | `yuex-common-core` | 文件名过长 | — 预留 | （预留，不直接使用） |
-| **`BaseException`** | `yuex-common-core` | 支持 i18n 的抽象基类 | — 基类 | 需要国际化错误消息时继承它 |
+| **`ServiceException`** | `axdxa-common-core` | 通用业务逻辑错误 | ⭐⭐⭐⭐⭐ 最常用 | 默认首选，90% 的业务错误场景用这个 |
+| **`UserException`** | `axdxa-common-core` | 用户认证/登录相关 | ⭐⭐⭐ 常用 | 登录流程中的用户相关错误 |
+| **`CaptchaException`** | `axdxa-common-core` | 验证码校验失败 | ⭐⭐ 偶尔 | 验证码错误时 |
+| **`CaptchaExpireException`** | `axdxa-common-core` | 验证码已过期 | ⭐⭐ 偶尔 | 验证码过期时 |
+| **`OssException`** | `axdxa-common-oss` | OSS 存储操作失败 | ⭐⭐ 偶尔 | 文件上传/下载/删除出错时 |
+| **`SseException`** | `axdxa-common-core` | SSE 推送异常 | ⭐ 预留 | （预留，当前代码中未主动抛出） |
+| **`FileException`** | `axdxa-common-core` | 文件操作异常基类 | — 预留 | （预留基类，不直接使用） |
+| **`FileValidationException`** | `axdxa-common-file` | 上传内容、类型或扩展名校验失败 | ⭐ 常用 | 由 `FileContentValidator` 抛出，由全局异常处理器返回对应文案 |
+| **`FileSizeLimitExceededException`** | `axdxa-common-core` | 文件大小超限 | — 预留 | （预留，不直接使用） |
+| **`FileNameLengthLimitExceededException`** | `axdxa-common-core` | 文件名过长 | — 预留 | （预留，不直接使用） |
+| **`BaseException`** | `axdxa-common-core` | 支持 i18n 的抽象基类 | — 基类 | 需要国际化错误消息时继承它 |
 
 ---
 
@@ -1002,16 +1092,16 @@ throw new ServiceException("导入失败：" + e.getMessage());
 
 | 场景 | 模块 | 示例 |
 |------|------|------|
-| 超级管理员保护 | `yuex-system` | `"不允许操作超级管理员用户"` |
-| 数据权限校验 | `yuex-system` | `"没有权限访问用户数据！"` |
-| 角色保护 | `yuex-system` | `"不允许使用系统内置管理员角色标识符!"` |
-| 删除前关联检查 | `yuex-system` | `"{}已分配，不能删除!"` |
-| 参数校验 | `yuex-common-mybatis` | `"排序参数有误"` |
-| 日期校验 | `yuex-common-core` | `"结束日期不能早于开始日期"` |
-| 限流触发 | `yuex-common-ratelimiter` | 限流超限时自动抛出 |
-| 防重触发 | `yuex-common-idempotent` | 重复提交时自动抛出 |
-| 权限实现缺失 | `yuex-common-satoken` | `"PermissionService 实现类不存在"` |
-| 自动注入失败 | `yuex-common-mybatis` | `"自动注入异常 => ..."` |
+| 超级管理员保护 | `axdxa-system` | `"不允许操作超级管理员用户"` |
+| 数据权限校验 | `axdxa-system` | `"没有权限访问用户数据！"` |
+| 角色保护 | `axdxa-system` | `"不允许使用系统内置管理员角色标识符!"` |
+| 删除前关联检查 | `axdxa-system` | `"{}已分配，不能删除!"` |
+| 参数校验 | `axdxa-common-mybatis` | `"排序参数有误"` |
+| 日期校验 | `axdxa-common-core` | `"结束日期不能早于开始日期"` |
+| 限流触发 | `axdxa-common-ratelimiter` | 限流超限时自动抛出 |
+| 防重触发 | `axdxa-common-idempotent` | 重复提交时自动抛出 |
+| 权限实现缺失 | `axdxa-common-satoken` | `"PermissionService 实现类不存在"` |
+| 自动注入失败 | `axdxa-common-mybatis` | `"自动注入异常 => ..."` |
 
 **GlobalExceptionHandler 处理逻辑**:
 - 若 `code != null` → `R.fail(code, message)`
@@ -1103,7 +1193,7 @@ throw new CaptchaExpireException();
 
 **适用场景**: 文件上传/下载/删除等 OSS 操作失败时。
 
-**模块**: `yuex-common-oss`
+**模块**: `axdxa-common-oss`
 
 ```java
 // 构造: new OssException(String msg)
@@ -1339,7 +1429,7 @@ SmsResponse smsResponse = smsBlend.sendMessage(phonenumber, templateId, map);
 
 #### ① `GlobalExceptionHandler` — 核心处理器
 
-**位置**: `yuex-common-web` → `cn.yuex.common.web.handler.GlobalExceptionHandler`
+**位置**: `axdxa-common-web` → `cn.axdxa.common.web.handler.GlobalExceptionHandler`
 
 | 捕获的异常 | 响应 | 说明 |
 |-----------|------|------|
@@ -1365,7 +1455,7 @@ SmsResponse smsResponse = smsBlend.sendMessage(phonenumber, templateId, map);
 
 #### ② `MybatisExceptionHandler` — MyBatis 异常
 
-**位置**: `yuex-common-mybatis` → `cn.yuex.common.mybatis.handler.MybatisExceptionHandler`
+**位置**: `axdxa-common-mybatis` → `cn.axdxa.common.mybatis.handler.MybatisExceptionHandler`
 
 | 捕获的异常 | 响应 | 说明 |
 |-----------|------|------|
@@ -1374,7 +1464,7 @@ SmsResponse smsResponse = smsBlend.sendMessage(phonenumber, templateId, map);
 
 #### ③ `SaTokenExceptionHandler` — 权限异常
 
-**位置**: `yuex-common-satoken` → `cn.yuex.common.satoken.handler.SaTokenExceptionHandler`
+**位置**: `axdxa-common-satoken` → `cn.axdxa.common.satoken.handler.SaTokenExceptionHandler`
 
 | 捕获的异常 | 响应 | 说明 |
 |-----------|------|------|
@@ -1384,7 +1474,7 @@ SmsResponse smsResponse = smsBlend.sendMessage(phonenumber, templateId, map);
 
 #### ④ `SmsExceptionHandler` — 短信异常
 
-**位置**: `yuex-common-sms` → `cn.yuex.common.sms.handler.SmsExceptionHandler`
+**位置**: `axdxa-common-sms` → `cn.axdxa.common.sms.handler.SmsExceptionHandler`
 
 | 捕获的异常 | 响应 | 说明 |
 |-----------|------|------|
@@ -1392,7 +1482,7 @@ SmsResponse smsResponse = smsBlend.sendMessage(phonenumber, templateId, map);
 
 #### ⑤ `RedisExceptionHandler` — 分布式锁异常
 
-**位置**: `yuex-common-redis` → `cn.yuex.common.redis.handler.RedisExceptionHandler`
+**位置**: `axdxa-common-redis` → `cn.axdxa.common.redis.handler.RedisExceptionHandler`
 
 | 捕获的异常 | 响应 | 说明 |
 |-----------|------|------|
@@ -1524,10 +1614,10 @@ if (user == null) {
 | `local` | ⚠️ 不可用，见下 | — | — | — |
 
 > - Profile 由 Maven 资源过滤 `@profiles.active@` 注入（`application.yml`），`dev` 经 `pom.xml` 的 `<activeByDefault>true</activeByDefault>` 生效。
-> - **`local` 不可用**：`pom.xml` 中定义了该 profile，但 `yuex-admin/src/main/resources/` 下**没有 `application-local.yml`**，激活后会因找不到配置而启动失败。
+> - **`local` 不可用**：`pom.xml` 中定义了该 profile，但 `axdxa-admin/src/main/resources/` 下**没有 `application-local.yml`**，激活后会因找不到配置而启动失败。
 > - **`prod` 的数据源仍是上游模板**（`localhost:3306/ry-vue`，`root/root`），未接真实库，上生产前必须替换。
 > - ⚠️ `dev` 直连公网 PostgreSQL 且为明文弱口令（`root`/`abc123456`，写在 `application-dev.yml` 中并已纳入版本控制），建议改为环境变量注入。
-> - `dev` 的 MySQL 数据源（`master`）已注释保留；切换时取消注释、将 `primary` 改回 `master`，并确认驱动依赖与 MySQL 脚本已执行。SnailJob 服务端 dev 配置同样指向 PostgreSQL（`yuex-extend/yuex-snailjob-server`）。
+> - `dev` 的 MySQL 数据源（`master`）已注释保留；切换时取消注释、将 `primary` 改回 `master`，并确认驱动依赖与 MySQL 脚本已执行。SnailJob 服务端 dev 配置同样指向 PostgreSQL（`axdxa-extend/axdxa-snailjob-server`）。
 
 ---
 
@@ -1538,16 +1628,16 @@ if (user == null) {
 ```bash
 cd script/docker
 docker-compose up -d
-# 启动: MySQL 8.0 + PostgreSQL 17.12(pgvector) + Nginx + Redis 7.2 + MinIO + yuex-server×2 + Monitor + SnailJob
+# 启动: MySQL 8.0 + PostgreSQL 17.12(pgvector) + Nginx + Redis 7.2 + MinIO + axdxa-server×2 + Monitor + SnailJob
 ```
 
 ### 手动部署
 
 ```bash
 # 后端 JAR
-cd yuex-admin
+cd axdxa-admin
 mvn clean package -P prod
-java -jar target/yuex-admin.jar
+java -jar target/axdxa-admin.jar
 ```
 
 ### 数据库支持
@@ -1570,7 +1660,7 @@ java -jar target/yuex-admin.jar
 | `postgres_20261204_flow_audit_fix.sql` | 对应 MySQL 增量的 PostgreSQL 版：字段加宽 + 排序索引；唯一约束以注释形式给出（需先查重） |
 | `postgres_ry_job.sql` | SnailJob schema（与 MySQL V1 对齐：23 张 `sj_*` 表；仅 3 张配置表带种子数据；identity 起始值与 `ON UPDATE` 触发器还原 MySQL 语义） |
 
-执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_ry_job.sql`；执行后应用库 32 张 + SnailJob 23 张，共 55 张表。dev 连接参数见 `yuex-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
+执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_ry_job.sql`；执行后应用库 32 张 + SnailJob 23 张，共 55 张表。dev 连接参数见 `axdxa-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
 
 > **PostgreSQL 方言差异**（详见各脚本文件头）：
 > - `tinyint(1)` → `boolean`（`sys_role.menu_check_strictly` / `dept_check_strictly`），`tinyint` → `smallint`，`datetime`/`timestamp(3)` → `timestamp`/`timestamp(3)`，`text/mediumtext/longtext` → `text`，`decimal` → `numeric`，`bigint unsigned` → `bigint`；
@@ -1581,7 +1671,7 @@ java -jar target/yuex-admin.jar
 > - 代码生成器的数据源下拉取自 `GET /tool/gen/getDataNames`（dev 仅注册 `postgres`，返回 `["postgres"]`）；`application-dev.yml` 开启了 `strict: true`，若前端仍传旧值 `master` 或 `gen_table.data_name` 存有旧值，会抛 `CannotFindDataSourceException`，需前端改用接口返回值或清理旧 `gen_table` 行。
 
 > **应用侧 PG 兼容**（dev 默认 PostgreSQL）：
-> - `yuex-admin/pom.xml` 同时保留 MySQL 与 PostgreSQL JDBC 驱动（`org.postgresql:postgresql` 版本由 Spring Boot BOM 管理）；`yuex-generator/pom.xml` 启用 `anyline-data-jdbc-postgresql`，代码生成器才能读取 PG 元数据；
+> - `axdxa-admin/pom.xml` 同时保留 MySQL 与 PostgreSQL JDBC 驱动（`org.postgresql:postgresql` 版本由 Spring Boot BOM 管理）；`axdxa-generator/pom.xml` 启用 `anyline-data-jdbc-postgresql`，代码生成器才能读取 PG 元数据；
 > - 流程链路鉴权里 `candidate_ids` 的逗号串匹配改用 `DataBaseHelper.findInSet()`（MySQL 走 `find_in_set`，PostgreSQL 走 `strpos`），不硬编码 MySQL 专用函数；
 > - SnailJob 服务端 dev 配置同样指向该 PostgreSQL 库（详见「后端 profile」说明）。
 
@@ -1595,25 +1685,26 @@ java -jar target/yuex-admin.jar
 
 | 功能     | 模块 | 说明                                  |
 |----------|------|---------------------------------------|
-| 用户管理 | `yuex-system` | 用户 CRUD + 部门/角色/岗位分配        |
-| 部门管理 | `yuex-system` | 树形组织机构                          |
-| 岗位管理 | `yuex-system` | 职务管理                              |
-| 菜单管理 | `yuex-system` | 菜单/按钮权限配置                     |
-| 角色管理 | `yuex-system` | 角色权限 + 数据权限分配               |
-| 字典管理 | `yuex-system` | 键值对字典维护                        |
-| 参数管理 | `yuex-system` | 系统动态参数 (可刷新缓存)             |
-| 通知公告 | `yuex-system` | 公告发布维护                          |
-| 消息通知 | `yuex-system` | 站内信（业务/流程消息通知，按接收人落库） |
-| 操作日志 | `yuex-common-log` | 操作日志自动记录与查询                |
-| 登录日志 | `yuex-system` | 登录日志查询                          |
-| 文件管理 | `yuex-common-oss` | OSS 文件上传/下载/删除                |
-| 在线用户 | `yuex-system` | 在线用户监控 + 强制踢出               |
-| 定时任务 | `yuex-job` | SnailJob 分布式任务调度               |
-| 代码生成 | `yuex-generator` | 多数据源 CRUD 代码生成 (Java+Vue+SQL) |
-| API 文档 | `yuex-common-doc` | SpringDoc 自动生成 (按模块分组)       |
-| 服务监控 | `yuex-monitor-admin` | Spring Boot Admin 集群监控            |
-| 缓存监控 | `yuex-system` | Redis 缓存信息查询                    |
-| 审批流 | `yuex-biz` | 流程定义/节点、待办/已办/我的发起、会签/或签/转办/重提、站内信通知、审批任务拓展 |
+| 用户管理 | `axdxa-system` | 用户 CRUD + 部门/角色/岗位分配        |
+| 部门管理 | `axdxa-system` | 树形组织机构                          |
+| 岗位管理 | `axdxa-system` | 职务管理                              |
+| 菜单管理 | `axdxa-system` | 菜单/按钮权限配置                     |
+| 角色管理 | `axdxa-system` | 角色权限 + 数据权限分配               |
+| 字典管理 | `axdxa-system` | 键值对字典维护                        |
+| 参数管理 | `axdxa-system` | 系统动态参数 (可刷新缓存)             |
+| 通知公告 | `axdxa-system` | 公告发布维护                          |
+| 消息通知 | `axdxa-system` | 站内信（业务/流程消息通知，按接收人落库） |
+| 操作日志 | `axdxa-common-log` | 操作日志自动记录与查询                |
+| 登录日志 | `axdxa-system` | 登录日志查询                          |
+| 文件管理 | `axdxa-common-oss` | OSS 文件上传/下载/删除                |
+| 在线用户 | `axdxa-system` | 在线用户监控 + 强制踢出               |
+| 定时任务 | `axdxa-job` | SnailJob 分布式任务调度               |
+| 代码生成 | `axdxa-generator` | 多数据源 CRUD 代码生成 (Java+Vue+SQL) |
+| API 文档 | `axdxa-common-doc` | SpringDoc 自动生成 (按模块分组)       |
+| 服务监控 | `axdxa-monitor-admin` | Spring Boot Admin 集群监控            |
+| 缓存监控 | `axdxa-system` | Redis 缓存信息查询                    |
+| 审批流 | `axdxa-biz` | 流程定义/节点、待办/已办/我的发起、会签/或签/转办/重提、站内信通知、审批任务拓展 |
+| 文档解析 | `axdxa-common-mineru` | MinerU 云端精准解析：单文件/批量/URL → Markdown + 版面 JSON（含 OCR、公式、表格） |
 
 ---
 
@@ -1633,13 +1724,12 @@ java -jar target/yuex-admin.jar
 
 | 项 | 现状 |
 |---|---|
-| 代码规模 | 591 个 Java 文件；24 个 `yuex-common-*` 子模块；4 个业务模块；32 张应用表 + 23 张 SnailJob 表 |
-| 测试 | 仅 `yuex-admin` 下 4 个示例单测；`yuex-system` / `yuex-biz` 无单测，流程无集成测试 |
-| 编译 | `mvn -pl yuex-admin -am -DskipTests compile` 通过；`mvn test` 仅覆盖示例测试 |
+| 代码规模 | 600 个 Java 文件；25 个 `axdxa-common-*` 子模块；4 个业务模块；32 张应用表 + 23 张 SnailJob 表 |
+| 测试 | `axdxa-admin` 4 个示例单测 + `axdxa-common-mineru` 29 个单测（假云端，覆盖批量/URL/轮询/解包/装配）；`axdxa-system` / `axdxa-biz` 无单测，流程无集成测试。**测试源码不纳入版本库**（`**/src/test/` 已在 `.gitignore`） |
+| 编译 | `mvn -pl axdxa-admin -am -DskipTests compile` 通过；`mvn test` 仅覆盖示例测试 |
 | 流程模块 | P0/P1 审计问题已修复；会签/或签/转办/重提/通知可用；业务接入、App 端、客户端接口尚未落地 |
 | 配置 | dev/prod 的数据库、Redis、JWT、RSA/SM2 私钥仍在 yml 中 |
 | TODO/FIXME | 约 14 处（流程状态回写、认证策略、MQ 回调等） |
-| 文档 | 流程模块梳理/修复记录见 [`docs/flow-module-2026-12-04.md`](docs/flow-module-2026-12-04.md) |
 
 ### 优化建议（按优先级）
 
@@ -1647,8 +1737,8 @@ java -jar target/yuex-admin.jar
 |---|---|---|---|
 | **P0** | 生产数据源 | `application-prod.yml` 仍指向 `jdbc:mysql://localhost:3306/ry-vue`，账号 `root/root` | 改成实际库名与最小权限账号，并用环境变量/配置中心注入，避免误连、弱口令 |
 | **P0** | 敏感配置硬编码 | DB/Redis 密码、`jwt-secret-key`、RSA/SM2 私钥、MQ 密码直接写在 yml | 外置到环境变量/配置中心/KMS；生产禁止使用仓库内默认密钥；上线前轮换 |
-| **P1** | 测试覆盖 | 业务模块无测试，流程状态机/并发/鉴权无回归保护 | 先补 `yuex-biz` 流程集成测试（H2 或 Testcontainers：start/approve/reject/resubmit/会签/或签/越权），再补 system 核心 service 单测 |
-| **P1** | 流程业务接入 | `FlowBusinessType` 空枚举、`FlowStatusListener` 四个分支 TODO、`FlowApproveValidator` 零实现、无 `/client/flow/**` | 按 `docs/flow-module-2026-12-04.md` §4 接入第一个业务；移动审批单独立项，不要复用超管兜底 |
+| **P1** | 测试覆盖 | 业务模块无测试，流程状态机/并发/鉴权无回归保护 | 先补 `axdxa-biz` 流程集成测试（H2 或 Testcontainers：start/approve/reject/resubmit/会签/或签/越权），再补 system 核心 service 单测 |
+| **P1** | 流程业务接入 | `FlowBusinessType` 空枚举、`FlowStatusListener` 四个分支 TODO、`FlowApproveValidator` 零实现、无 `/client/flow/**` | 参考 README「流程引擎行为约定」接入第一个业务；移动审批单独立项，不要复用超管兜底 |
 | **P1** | 生产通知可靠性 | dev MQ 指向 `192.168.101.60`，broker 不可用时依赖降级落库 | 生产明确 MQ 开关与 broker；保留「发送失败落库」；建议补 outbox + 补偿 Job 与失败告警 |
 | **P2** | 流程核心类过大 | `BizFlowServiceImpl` 约 1443 行，命令/查询/建链/SpEL/通知编排混在一起 | 拆 `FlowCommandService` / `FlowQueryService` / `FlowChainBuilder`，先补测试再拆 |
 | **P2** | 流程范围扩展 | 无并行网关、加签/减签、抄送、委托、超时提醒、表单字段权限 | 按业务优先级分批；超时提醒可先用 SnailJob 扫 `assign_time`；复杂并行再评估 Flowable/Camunda |
@@ -1656,7 +1746,7 @@ java -jar target/yuex-admin.jar
 | **P2** | 双数据库脚本同步 | dev 默认 PostgreSQL 17.12，prod/存量库仍 MySQL；PG 脚本由 MySQL 基线同步维护 | 每次结构/字典变更同时更新 `script/sql/` 与 `script/sql/postgres/` 两套脚本并回归 dev PG；评估 MySQL 大小写不敏感与 PG 默认大小写敏感的差异（如 `LIKE`/用户名匹配） |
 | **P3** | CI/依赖治理 | 无 CI 配置；依赖版本靠人工维护 | 加 CI（后端 `mvn compile`/`test` + 前端 `npm run build:prod`），定期做依赖漏洞与版本检查 |
 
-> 维护约定：`script/sql/` 只放主库安装/增量脚本（MySQL 基线，`postgres/` 为 PostgreSQL 方言镜像）；流程行为变更必须同步 README「流程引擎行为约定」与 `docs/flow-module-2026-12-04.md`。
+> 维护约定：`script/sql/` 只放主库安装/增量脚本（MySQL 基线，`postgres/` 为 PostgreSQL 方言镜像）；流程行为变更必须同步 README「流程引擎行为约定」。
 
 ---
 

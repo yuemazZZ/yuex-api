@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>cn.axdxa</groupId>
+        <artifactId>axdxa-common</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>axdxa-common-mq</artifactId>
+
+    <description>
+        axdxa-common-mq RabbitMQ 消息队列模块
+    </description>
+
+    <dependencies>
+        <!-- Axdxa Common Core -->
+        <dependency>
+            <groupId>cn.axdxa</groupId>
+            <artifactId>axdxa-common-core</artifactId>
+        </dependency>
+
+        <!-- Axdxa Common Redis (用于幂等去重) -->
+        <dependency>
+            <groupId>cn.axdxa</groupId>
+            <artifactId>axdxa-common-redis</artifactId>
+        </dependency>
+
+        <!-- Axdxa Common JSON (用于消息序列化) -->
+        <dependency>
+            <groupId>cn.axdxa</groupId>
+            <artifactId>axdxa-common-json</artifactId>
+        </dependency>
+
+        <!-- Spring Boot AMQP Starter -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
+    </dependencies>
+
+</project>
