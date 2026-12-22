@@ -34,10 +34,10 @@
             <artifactId>axdxa-common-json</artifactId>
         </dependency>
 
-        <!-- Spring Boot AMQP Starter -->
+        <!-- Spring Boot 4.2：spring-boot-starter-amqp 已切换为通用 AMQP 1.0；RabbitMQ 0.9.x 支持迁到 spring-boot-starter-rabbitmq -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-amqp</artifactId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
         </dependency>
 
     </dependencies>

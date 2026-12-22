@@ -14,10 +14,10 @@
 
     <properties>
         <revision>5.6.2</revision>
-        <spring-boot.version>4.1.4</spring-boot.version>
-        <!-- Spring AI 2.x 与 Spring AI Alibaba Extensions：与当前 Boot 4.1.x 对齐的 2.0.x 版本线（2.1.x 对齐 Boot 4.2.x） -->
-        <spring-ai.version>2.0.3</spring-ai.version>
-        <spring-ai-alibaba.version>2.0.3.0</spring-ai-alibaba.version>
+        <!-- 官方 2.1.x 对齐组合：Spring Boot 4.2.0 + Spring AI 2.1.0 + Spring AI Alibaba Extensions 2.1.0.1 -->
+        <spring-boot.version>4.2.0</spring-boot.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
+        <spring-ai-alibaba.version>2.1.0.1</spring-ai-alibaba.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>21</java.version>

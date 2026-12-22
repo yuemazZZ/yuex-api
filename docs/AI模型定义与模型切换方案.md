@@ -1,6 +1,6 @@
 # AI 模型定义与模型切换方案
 
-> 版本：v0.1 ｜ 日期：2026-12-22 ｜ 状态：P1 已实现（2026-12-22）；P2 进行中（Spring AI 2 依赖已引入，调用与对话待接入）
+> 版本：v0.2 ｜ 日期：2026-12-22 ｜ 状态：P1 已实现（2026-12-22）；P2 进行中（Spring AI 2 依赖已引入；对话网关与智能体运行时见《智能体定义与后端服务调用方案》P1，含流式；客户端对话仍待接入）。**已升级**：Spring Boot 4.2.0 + Spring AI 2.1.0 + Spring AI Alibaba Extensions 2.1.0.1；会话记忆与上下文压缩已按《智能体记忆与上下文压缩方案》P2-1 接入 Session API，长期记忆待实施。
 >
 > 目标：为后续 Agent 与客户端对话框提供统一的 AI 模型定义、默认参数和选型切换能力。实现位置为 `axdxa-biz` 的 `cn.axdxa.biz.ai`；P1 只落模型目录与选择基础，不实现聊天或 Agent 执行。
 >
@@ -277,7 +277,8 @@ Spring AI 2 的 Agent 主路径是 `ChatClient`（底层可由 `ChatModel` 提�
 - **依赖落地（2026-12-22）**：已引入 Spring AI 2.0.3（`spring-ai-bom`）与 Spring AI Alibaba Extensions 2.0.3.0（`spring-ai-alibaba-extensions-bom`）；`axdxa-biz` 加入三个非 starter 模型模块：`spring-ai-client-chat`、`spring-ai-openai`、`spring-ai-alibaba-dashscope`。选择 2.0.x 对齐当前 Boot 4.1.4（Spring AI 2.1.x / Alibaba 2.1.x 对齐 Boot 4.2.x，待 Boot 升级后再升级）。
 - **DeepSeek 走 OpenAI 兼容协议**：DeepSeek 官方接口兼容 OpenAI 协议，且平台当前 `AiProviderProtocol` 只有 `OPENAI_COMPATIBLE`，因此未引入 `spring-ai-deepseek` 原生模块，而是用 `spring-ai-openai` 统一适配 DeepSeek 与阿里云百炼 compatible-mode（按供应商 `base_url` 区分）；后续需要 DeepSeek 的 `reasoning_content`、前缀补全等原生能力时，再补原生模块与专用协议。`spring-ai-alibaba-dashscope` 保留用于百炼的 Embedding / Image / Rerank 等 OpenAI 兼容协议未覆盖的原生能力。
 - **不使用 starter 自动配置**：非 starter 模型模块不会在启动阶段自动创建默认 ChatModel，避免未配置供应商 API Key 时启动失败，也避免多供应商时只能通过 `spring.ai.model.chat` 激活一个默认 ChatModel；API Key 仍从数据库加密凭据解密后由适配层手动传给客户端构造器，不写入 `application.yml`。`spring-ai-client-chat` 提供 ChatClient / Advisor 基础。
-- **适配层仍未实现**：本次仅完成依赖引入与编译验证；连通性测试、真实对话、Embedding / Rerank / Image 调用与 Agent 运行时属于后续 P2 工作。
+- **适配层现状（2026-12-22）**：`cn.axdxa.biz.ai.gateway.AiChatGatewayImpl` 已按 OpenAI 兼容协议实现对话网关（非流式 `json_object` 输出 + 流式 `streamChat`、超时、用量读取），仅由智能体运行时使用；客户端对话、Embedding / Rerank / Image 调用与连通性测试仍未接入，属于后续 P2 / P3 工作。
+- **版本升级（2026-12-22 已完成）**：按官方对齐版本表升级 Spring Boot 4.2.0 + Spring AI 2.1.0 + Spring AI Alibaba / Extensions 2.1.0.1（2.1 起 `ChatMemory` 系 API 废弃，改用 Session API 做数据库会话记忆与内建上下文压缩）；**保留** `spring-ai-alibaba-dashscope`。Spring Boot 4.2 的 RabbitMQ starter 变更已在 `axdxa-common-mq` 适配（`spring-boot-starter-rabbitmq`）。Embedding 推荐走百炼 OpenAI 兼容模式（`spring-ai-openai` 的 `OpenAiEmbeddingModel`，`base_url` 用 compatible-mode 地址、`dimensions` 可配），仅稀疏向量 / 多模态 Embedding / 原生 Rerank 等才使用 DashScope 原生模块。详见 [智能体记忆与上下文压缩方案](智能体记忆与上下文压缩方案.md)。
 
 ## 9. 分期落地与验收
 

@@ -108,6 +108,8 @@ security:
     - /*/api-docs
     - /*/api-docs/**
     - /client/**
+    # 智能体对外 HTTP 接口：不使用 Sa-Token 登录态，由独立 HMAC 签名认证组件校验
+    - /open/ai/agent/**
 
 # 文件内容校验（任何上传入口都不信任客户端声明的 MIME）
 axdxa:
@@ -122,6 +124,33 @@ axdxa:
     credential-key: ${AXDXA_AI_CREDENTIAL_KEY:}
     # 凭据加密主密钥版本（随密文记录，便于后续密钥轮换）
     credential-key-version: v1
+    # 智能体运行时：单次模型调用总超时（秒）
+    chat-timeout-seconds: 60
+    # 进程内同时进行模型调用的上限（并发闸门）
+    max-concurrent-calls: 8
+    # 运行记录保留天数（SnailJob 任务 aiAgentRunCleanupTask 清理）
+    run-retention-days: 30
+    # 外部调用幂等窗口（小时；Redis 幂等锁与成功结果 TTL）
+    idempotency-hours: 24
+    # 外部调用方未单独配置时的默认 QPS / 并发上限
+    default-caller-qps: 5
+    default-caller-concurrency: 5
+    # 管理端调试运行记录保存输入/输出文本的最大字符数
+    debug-content-max-chars: 8000
+    # 单次调用内工具执行的最大轮数（长期记忆工具等）
+    max-tool-iterations: 5
+    # Milvus 向量库：依赖已引入、默认关闭；向量检索（P2-3b）在 Embedding 模型与 Milvus 就绪后启用
+    milvus:
+      enabled: false
+      host: localhost
+      port: 19530
+      database-name: default
+      collection-name: biz_ai_agent_memory
+      # 必须与 Embedding 模型维度一致（text-embedding-v4 默认 1024）
+      embedding-dimension: 1024
+      metric-type: COSINE
+      index-type: AUTOINDEX
+      initialize-schema: false
 
 # MyBatisPlus配置
 # https://baomidou.com/config/
@@ -208,6 +237,8 @@ xss:
   # 排除链接
   excludeUrls:
     - /system/notice
+    # 智能体对外开放接口的签名基于原始请求体，不能经 XSS 包装器改写 body
+    - /open/ai/agent/**
 
 --- # 分布式锁 lock4j 全局配置
 lock4j:

@@ -35,6 +35,12 @@
             <artifactId>axdxa-common-mineru</artifactId>
         </dependency>
 
+        <!-- SnailJob 客户端：AI 智能体运行记录清理任务 @JobExecutor 随 ai 业务模块部署 -->
+        <dependency>
+            <groupId>cn.axdxa</groupId>
+            <artifactId>axdxa-common-job</artifactId>
+        </dependency>
+
         <!--
             Spring AI 2.x（模型目录仍保持框架无关，以下依赖仅作为 AI 适配层运行时）：
             - 采用模型模块而非 starter：避免自动配置在未配置 API Key 时创建默认模型/启动失败，
@@ -51,6 +57,21 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+        <!-- Milvus 向量库（引入依赖、暂不启用；向量检索 P2-3b 最后接入，不用 starter 避免无 Milvus / Embedding 时启动失败） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-milvus-store</artifactId>
+        </dependency>
+        <!-- Spring AI 2.1 Session API：会话记忆（事件日志）与内建上下文压缩 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session</artifactId>
+        </dependency>
+        <!-- Session JDBC 仓库：会话落数据库（PostgreSQL / MySQL 等方言） -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-session-jdbc</artifactId>
         </dependency>
         <dependency>
             <groupId>com.alibaba.cloud.ai</groupId>
