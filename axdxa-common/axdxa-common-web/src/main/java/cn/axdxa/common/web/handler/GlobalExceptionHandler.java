@@ -188,8 +188,9 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public R<Void> handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
-        log.error(e.getMessage());
         String message = StreamUtils.join(e.getBindingResult().getAllErrors(), DefaultMessageSourceResolvable::getDefaultMessage, ", ");
+        // 只记录校验失败提示，不记录包含 rejected value 的原始异常文本，避免 apiKey 等敏感入参进入日志
+        log.error("请求参数校验失败：{}", message);
         return R.fail(message);
     }
 

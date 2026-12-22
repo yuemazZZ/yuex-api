@@ -99,6 +99,7 @@ ccsa-axd-api/
 |------|------|
 | [法规标准解析与隐患条款检索方案](docs/法规标准解析与隐患条款检索方案.md) | MinerU / AI 独立解析对照、人工可编辑 Markdown 与局部再处理、按条装配、MySQL 8.0 + Milvus 存储与检索（规划中，未实现） |
 | [源仓库法规解析规则分析](docs/legislation-parser-analysis-2026-12-18.md) | 只读分析 `ai-hazard-inspection` 的 legislation 切分规则、测试与差距（移植前调研，未移植） |
+| [AI 模型定义与模型切换方案](docs/AI模型定义与模型切换方案.md) | 供应商 / 模型 / 场景三表、能力与默认参数、会话级联网/思考开关、凭据安全与 Spring AI 2 接入边界（P1 已实现；P2 进行中：Spring AI 2 依赖已引入，调用与对话待接入） |
 
 ---
 
@@ -117,6 +118,16 @@ ccsa-axd-api/
 | **对象映射** | MapStruct Plus | 1.5.0 |
 | **Excel** | EasyExcel (Fastexcel) | 1.3.0 |
 | **分布式锁** | Lock4j | 2.2.7 |
+| **AI 框架** | Spring AI + Spring AI Alibaba Extensions（阿里云百炼 DashScope） | Spring AI 2.0.3 / Extensions 2.0.3.0 |
+
+---
+
+**AI 依赖说明（P2 起步，2026-12-22 引入）**
+
+- 根 `pom.xml` 引入 `spring-ai-bom:2.0.3` 与 `spring-ai-alibaba-extensions-bom:2.0.3.0`。当前 Boot 4.1.4 对齐 2.0.x 版本线（Spring AI 2.1.x / Alibaba 2.1.x 对齐 Boot 4.2.x，升级 Boot 后再升级 AI 依赖）。
+- `axdxa-biz` 引入非 starter 模型模块：`spring-ai-client-chat`（ChatClient / Advisor）、`spring-ai-openai`（OpenAI 兼容协议；DeepSeek 官方接口与阿里云百炼 compatible-mode 共用，按供应商 `base_url` 区分）、`spring-ai-alibaba-dashscope`（阿里云百炼原生能力，保留用于 Embedding / Image / Rerank 等）。
+- DeepSeek 未单独引入 `spring-ai-deepseek`：DeepSeek 官方接口兼容 OpenAI 协议，先用统一的 `spring-ai-openai` 适配；后续若需要 `reasoning_content`、前缀补全等 DeepSeek 原生能力，再补原生模块与对应协议枚举。
+- 暂不引入 starter：避免自动配置在未配置 API Key 时创建默认模型或在多供应商下只能激活一个默认 ChatModel，也避免与“数据库配置不自动变成 Spring Bean”的设计冲突；P2 适配层将按 `biz_ai_provider` / `biz_ai_model` 动态构造模型客户端。后续如改为自动配置，请同步调整 `spring.ai.model.*` 选择器与凭据注入方式。
 
 ---
 
@@ -144,11 +155,23 @@ psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_ry_v
 # 2) 流程模块增量（字段加宽 + 排序索引；空库/存量库都需执行）
 psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261204_flow_audit_fix.sql
 
-# 3) SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库）
+# 3) AI 模型定义增量（供应商/模型/场景 3 张表 + 字典/菜单权限；空库/存量库都需执行）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261222_ai_model_definition.sql
+
+# 4) AI 模型类型增量（字典 biz_ai_model_type 增加 EMBEDDING 向量模型；空库/存量库都需执行）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261222_ai_model_type_embedding.sql
+
+# 5) AI 模型类型增量（字典 biz_ai_model_type 增加 RERANK 排序模型、IMAGE 图像模型；空库/存量库都需执行）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261222_ai_model_type_rerank_image.sql
+
+# 6) AI 应用场景增量（字典 biz_ai_scene_code 增加 embedding 向量化、rerank 重排序、image 图像生成；空库/存量库都需执行）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261222_ai_scene_non_chat.sql
+
+# 7) SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库）
 psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_ry_job.sql
 ```
 
-**MySQL（prod / 存量库）**：`script/sql/ry_vue_5.X.sql` 为应用库基线 V5（2026-12-17 修订：移除 AI 模块、示例模块与演示数据，32 张表；与 PostgreSQL 版同源），`ry_job.sql` 为 SnailJob schema，`20261204_flow_audit_fix.sql` 为增量（已折叠的旧增量不再保留）：
+**MySQL（prod / 存量库）**：`script/sql/ry_vue_5.X.sql` 为应用库基线 V5（2026-12-17 修订：移除 AI 模块、示例模块与演示数据，32 张表；与 PostgreSQL 版同源），`ry_job.sql` 为 SnailJob schema，`20261204_flow_audit_fix.sql` / `20261222_ai_model_definition.sql` / `20261222_ai_model_type_embedding.sql` / `20261222_ai_model_type_rerank_image.sql` / `20261222_ai_scene_non_chat.sql` 为增量（已折叠的旧增量不再保留）：
 
 ```bash
 # 1) 建库（脚本本身不含 CREATE DATABASE / USE；库名 axdxa-vue 含中划线，SQL 中必须用反引号包裹）
@@ -158,6 +181,10 @@ mysql -u root -p -e 'CREATE DATABASE IF NOT EXISTS `axdxa-vue` DEFAULT CHARACTER
 mysql -u root -p axdxa-vue < script/sql/ry_vue_5.X.sql
 mysql -u root -p axdxa-vue < script/sql/ry_job.sql
 mysql -u root -p axdxa-vue < script/sql/20261204_flow_audit_fix.sql
+mysql -u root -p axdxa-vue < script/sql/20261222_ai_model_definition.sql
+mysql -u root -p axdxa-vue < script/sql/20261222_ai_model_type_embedding.sql
+mysql -u root -p axdxa-vue < script/sql/20261222_ai_model_type_rerank_image.sql
+mysql -u root -p axdxa-vue < script/sql/20261222_ai_scene_non_chat.sql
 ```
 
 #### 2. 启动后端
@@ -172,6 +199,8 @@ mvn spring-boot:run
 ```
 
 > ⚠️ MySQL 与 PostgreSQL 的基线脚本均**不含 `DROP TABLE`**，仅适用于**空库首次安装**，不可在已有库上重复执行（会因对象已存在/主键冲突失败）；存量库请按日期顺序执行增量脚本。
+>
+> AI 模型供应商凭据使用 32 字节 AES-256 主密钥（Base64 编码）加密；未配置时无法保存或解密 API Key（不会降级明文）。dev profile 已在 `application-dev.yml` 生成并写入本地开发密钥方便联调；**该值仅限本地 dev，不要用于生产或提交到公共仓库**。生产请通过 `AXDXA_AI_CREDENTIAL_KEY` 环境变量注入独立密钥（本地可用 `openssl rand -base64 32` 生成）。
 
 ---
 
@@ -974,6 +1003,7 @@ SystemConstants.APP_USER_ROLE_KEY     // 散户默认角色 roleKey: "app_user"�
 SystemConstants.SUPER_ADMIN_ID        // 超级管理员账号 ID: 1L（仅初始化脚本/无登录态兜底使用，不要用于权限判定）
 SystemConstants.CONFIG_KEY_INIT_PASSWORD              // 用户初始密码参数键: "sys.user.initPassword"（登录密码等于它且开关开启时强制改密）
 SystemConstants.CONFIG_KEY_FORCE_CHANGE_INIT_PASSWORD // 初始密码强制修改开关参数键: "sys.user.forceChangeInitPwd"（true 开 / false 关）
+SystemConstants.EXCLUDE_PROPERTIES                    // 日志脱敏排除字段: password / oldPassword / newPassword / confirmPassword / apiKey（操作日志 + 全局请求日志）
 ```
 
 ### `DeptCategoryConstants` — 部门类别编码
@@ -1600,6 +1630,10 @@ if (user == null) {
 | `ExtFieldType` | `biz.flow.enums` | 拓展字段类型: TEXT / IMAGE / FILE / JSON |
 | `HistoryAction` | `biz.flow.enums` | 历史操作类型: SUBMIT(发起) / RESUBMIT(重新提交) / APPROVE(通过) / REJECT(驳回) / TRANSFER(转办) / CANCEL(撤销) |
 | `FlowBusinessType` | `biz.flow.enums` | 流程业务类型：当前模板未接入流程业务类型，枚举值已清空、保留 `code`/`info` 字段骨架与 `ofCode()`（字典 `biz_flow_business_type` 类型保留、数据清空） |
+| `AiProviderProtocol` | `biz.ai.enums` | AI 供应商协议: OPENAI_COMPATIBLE(OpenAI 兼容协议)，对应字典 `biz_ai_provider_protocol` |
+| `AiModelType` | `biz.ai.enums` | AI 模型类型: CHAT(对话模型) / EMBEDDING(向量模型) / RERANK(排序模型) / IMAGE(图像模型)，对应字典 `biz_ai_model_type`；对话与智能体场景只使用 CHAT |
+| `AiSceneCode` | `biz.ai.enums` | AI 模型场景: CLIENT_CHAT(客户端对话) / AGENT(智能体) / EMBEDDING(向量化) / RERANK(重排序) / IMAGE(图像生成)，对应字典 `biz_ai_scene_code`；每个场景只接受与用途匹配的模型类型 |
+| `AiStatus` | `biz.ai.enums` | AI 通用启停状态: ENABLED(启用) / DISABLED(停用)，对应字典 `biz_ai_status` |
 
 ---
 
@@ -1651,6 +1685,10 @@ java -jar target/axdxa-admin.jar
 | `ry_vue_5.X.sql` | 应用库全量安装脚本（main 分支基线 **V5**，2026-12-17 修订：移除 AI 模块、示例模块与演示数据；**32 张表**：结构 + 最基础系统种子数据；不含业务数据） |
 | `ry_job.sql` | SnailJob 调度中心 schema（基线 V1，23 张 `sj_*` 表，与业务表同库；仅 `sj_namespace` / `sj_group_config` / `sj_system_user` 3 张配置表带数据） |
 | `20261204_flow_audit_fix.sql` | **增量脚本**：流程模块字段加宽（`current_node_ids` / `candidate_ids`）+ 待办/已办/我的发起排序索引；唯一约束以注释形式给出（需先查重）。**存量库需手工执行**，空库导入 V5 后也要执行 |
+| `20261222_ai_model_definition.sql` | **增量脚本**：AI 模型定义 3 张表（`biz_ai_provider` / `biz_ai_model` / `biz_ai_model_scene`）+ 4 类字典 + AI 管理菜单/权限 + 管理员授权。**存量库需手工执行**，空库导入 V5 后也要执行 |
+| `20261222_ai_model_type_embedding.sql` | **增量脚本**：字典 `biz_ai_model_type` 增加 `EMBEDDING`（向量模型），同步更新字典类型备注与 `biz_ai_model.model_type` 列注释；在 `20261222_ai_model_definition.sql` 之后执行 |
+| `20261222_ai_model_type_rerank_image.sql` | **增量脚本**：字典 `biz_ai_model_type` 增加 `RERANK`（排序模型）、`IMAGE`（图像模型），同步更新字典类型备注与列注释；在 embedding 增量之后执行 |
+| `20261222_ai_scene_non_chat.sql` | **增量脚本**：字典 `biz_ai_scene_code` 增加 `embedding`（向量化）、`rerank`（重排序）、`image`（图像生成），同步更新字典类型备注与 `biz_ai_model_scene.scene_code` 列注释；在模型类型增量之后执行 |
 
 **PostgreSQL 17.12（dev 默认）** —— `script/sql/postgres/`：
 
@@ -1658,9 +1696,13 @@ java -jar target/axdxa-admin.jar
 |------|------|
 | `postgres_ry_vue_5.X.sql` | 应用库全量安装脚本（与 MySQL V5 逐项对齐：32 张表、索引、注释、种子数据） |
 | `postgres_20261204_flow_audit_fix.sql` | 对应 MySQL 增量的 PostgreSQL 版：字段加宽 + 排序索引；唯一约束以注释形式给出（需先查重） |
+| `postgres_20261222_ai_model_definition.sql` | 对应 MySQL 的 AI 模型定义增量：3 张表 + 字典 + 菜单/权限/管理员授权 |
+| `postgres_20261222_ai_model_type_embedding.sql` | 对应 MySQL 的 AI 模型类型增量：字典增加 `EMBEDDING` 并更新注释 |
+| `postgres_20261222_ai_model_type_rerank_image.sql` | 对应 MySQL 的 AI 模型类型增量：字典增加 `RERANK`、`IMAGE` 并更新注释 |
+| `postgres_20261222_ai_scene_non_chat.sql` | 对应 MySQL 的 AI 应用场景增量：字典增加 `embedding`、`rerank`、`image` 并更新注释 |
 | `postgres_ry_job.sql` | SnailJob schema（与 MySQL V1 对齐：23 张 `sj_*` 表；仅 3 张配置表带种子数据；identity 起始值与 `ON UPDATE` 触发器还原 MySQL 语义） |
 
-执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_ry_job.sql`；执行后应用库 32 张 + SnailJob 23 张，共 55 张表。dev 连接参数见 `axdxa-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
+执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_20261222_ai_model_definition.sql` → `postgres_20261222_ai_model_type_embedding.sql` → `postgres_20261222_ai_model_type_rerank_image.sql` → `postgres_20261222_ai_scene_non_chat.sql` → `postgres_ry_job.sql`；执行后应用库 35 张 + SnailJob 23 张，共 58 张表。dev 连接参数见 `axdxa-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
 
 > **PostgreSQL 方言差异**（详见各脚本文件头）：
 > - `tinyint(1)` → `boolean`（`sys_role.menu_check_strictly` / `dept_check_strictly`），`tinyint` → `smallint`，`datetime`/`timestamp(3)` → `timestamp`/`timestamp(3)`，`text/mediumtext/longtext` → `text`，`decimal` → `numeric`，`bigint unsigned` → `bigint`；
@@ -1675,7 +1717,7 @@ java -jar target/axdxa-admin.jar
 > - 流程链路鉴权里 `candidate_ids` 的逗号串匹配改用 `DataBaseHelper.findInSet()`（MySQL 走 `find_in_set`，PostgreSQL 走 `strpos`），不硬编码 MySQL 专用函数；
 > - SnailJob 服务端 dev 配置同样指向该 PostgreSQL 库（详见「后端 profile」说明）。
 
-> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V5**（2026-12-04 整理；**2026-12-17 修订**）—— 在 V4（V3 + `20261203`：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色、清空业务类型字典数据、多级配置增加全局唯一 `config_key`）基础上，折叠了流程条目判定表、节点 `pick_assignee`、`app.version`、初始密码强制修改开关等增量；**2026-12-17 修订移除 AI 模块、示例模块与全部演示数据（演示脚本、演示实例与测试账号不再随仓库分发），应用表 39 -> 32 张**。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**除本次基线修订外，V5 之后新增的变更（如 `20261204_flow_audit_fix.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本；PostgreSQL 侧同步维护对应增量（`script/sql/postgres/postgres_20261204_flow_audit_fix.sql`），并保持与 MySQL 基线逐项对齐**。
+> 应用库脚本在 main 分支已整理为**单文件全量安装**：`ry_vue_5.X.sql` 当前为 **V5**（2026-12-04 整理；**2026-12-17 修订**）—— 在 V4（V3 + `20261203`：清理死按钮菜单与「字典数据」隐藏路由、内置「管理员 / 散户」角色、清空业务类型字典数据、多级配置增加全局唯一 `config_key`）基础上，折叠了流程条目判定表、节点 `pick_assignee`、`app.version`、初始密码强制修改开关等增量；**2026-12-17 修订移除 AI 模块、示例模块与全部演示数据（演示脚本、演示实例与测试账号不再随仓库分发），应用表 39 -> 32 张**。种子数据只保留根部门 100、admin 用户、超级管理员/管理员/散户角色与通用菜单/字典/参数/OSS/客户端/常用功能配置。**除本次基线修订外，V5 之后新增的变更（如 `20261204_flow_audit_fix.sql`、`20261222_ai_model_definition.sql`）通过 `script/sql/` 下的增量脚本追加，不回改全量脚本；PostgreSQL 侧同步维护对应增量，并保持与 MySQL 基线逐项对齐**。
 
 > 仓库中**不存在** Oracle / SQL Server 的建表脚本；PostgreSQL 脚本仅用于 dev（`script/sql/postgres/`）且与 MySQL 基线同步维护。
 

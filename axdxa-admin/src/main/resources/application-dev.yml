@@ -306,3 +306,9 @@ mineru:
   language: ch
   poll-interval: 3000
   parse-timeout: 1500
+
+--- # AI 模型凭据加密（仅 dev 本地联调；生产请使用 AXDXA_AI_CREDENTIAL_KEY 环境变量注入，禁止复用本密钥）
+axdxa:
+  ai:
+    credential-key: "0kndP9toOC+H38Ch7s6e1UzWRCRO0ZuB63h6o2+0MMU="
+    credential-key-version: v1

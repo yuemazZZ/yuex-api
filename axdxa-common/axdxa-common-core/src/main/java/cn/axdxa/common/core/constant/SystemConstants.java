@@ -108,9 +108,9 @@ public interface SystemConstants {
     String CONFIG_KEY_FORCE_CHANGE_INIT_PASSWORD = "sys.user.forceChangeInitPwd";
 
     /**
-     * 排除敏感属性字段
+     * 排除敏感属性字段（用于操作日志与全局请求日志脱敏；apiKey 覆盖 AI 模型供应商凭据写入请求）
      */
-    String[] EXCLUDE_PROPERTIES = { "password", "oldPassword", "newPassword", "confirmPassword" };
+    String[] EXCLUDE_PROPERTIES = { "password", "oldPassword", "newPassword", "confirmPassword", "apiKey" };
 
 
 }

@@ -35,6 +35,28 @@
             <artifactId>axdxa-common-mineru</artifactId>
         </dependency>
 
+        <!--
+            Spring AI 2.x（模型目录仍保持框架无关，以下依赖仅作为 AI 适配层运行时）：
+            - 采用模型模块而非 starter：避免自动配置在未配置 API Key 时创建默认模型/启动失败，
+              也避免多个供应商同时存在时只能激活一个默认 ChatModel；后续由适配层按 biz_ai_provider
+              与 biz_ai_model 动态构造 ChatModel / ChatClient。
+            - spring-ai-client-chat：ChatClient / Advisor 等对话客户端能力。
+            - spring-ai-openai：OpenAI 兼容协议适配；DeepSeek 官方接口与阿里云百炼 compatible-mode 均走此模块，按供应商 base_url 区分。
+            - spring-ai-alibaba-dashscope：阿里云百炼 DashScope 原生适配，保留用于 Embedding / Image / Rerank 等 OpenAI 兼容协议未覆盖的模型能力。
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-client-chat</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.cloud.ai</groupId>
+            <artifactId>spring-ai-alibaba-dashscope</artifactId>
+        </dependency>
+
     </dependencies>
 
 </project>
