@@ -12,6 +12,7 @@ import cn.axdxa.biz.ai.agent.mapper.AiAgentMapper;
 import cn.axdxa.biz.ai.agent.mapper.AiAgentRunMapper;
 import cn.axdxa.biz.ai.agent.mapper.AiAgentVersionMapper;
 import cn.axdxa.biz.ai.agent.memory.AiAgentMemoryToolFactory;
+import cn.axdxa.biz.ai.agent.async.AiAgentStreamExecutor;
 import cn.axdxa.biz.ai.agent.service.IAiAgentRuntime;
 import cn.axdxa.biz.ai.agent.session.AgentSessionManager;
 import cn.axdxa.biz.ai.agent.support.AgentConfigCodec;
@@ -94,6 +95,9 @@ public class AiAgentRuntimeImpl implements IAiAgentRuntime, AiAgentInvoker {
 
     /** 长期记忆工具工厂 */
     private final AiAgentMemoryToolFactory memoryToolFactory;
+
+    /** 流式执行专用有界线程池（替代每流一个裸线程） */
+    private final AiAgentStreamExecutor streamExecutor;
 
     /**
      * 后端服务调用（调用来源 SERVICE，读取已发布版本）
@@ -494,7 +498,7 @@ public class AiAgentRuntimeImpl implements IAiAgentRuntime, AiAgentInvoker {
     private void runStreamDaemon(AiAgentInvokeRequest request, AiAgentCallContext context,
                                  Consumer<AiAgentStreamEvent> emitter, Function<AiAgentInvokeRequest, ResolvedDraft> targetResolver) {
         AtomicBoolean cancelled = new AtomicBoolean(false);
-        Thread worker = new Thread(() -> {
+        Runnable worker = () -> {
             try {
                 ResolvedDraft target = targetResolver == null ? resolvePublished(request, context) : targetResolver.apply(request);
                 runStreamInternal(target, null, cancelled::get, emitter, null);
@@ -504,9 +508,11 @@ public class AiAgentRuntimeImpl implements IAiAgentRuntime, AiAgentInvoker {
                 log.error("智能体流式执行异常", e);
                 emitter.accept(AiAgentStreamEvent.error(AiAgentErrorCode.AGENT_INTERNAL_ERROR, "智能体执行异常，请联系管理员", null));
             }
-        }, "ai-agent-stream");
-        worker.setDaemon(true);
-        worker.start();
+        };
+        if (!streamExecutor.submit(worker)) {
+            // 有界线程池已满：立即给订阅者回错误事件，不排队无限堆积
+            emitter.accept(AiAgentStreamEvent.error(AiAgentErrorCode.AGENT_BUSY, "流式执行队列已满，请稍后重试", null));
+        }
     }
 
     /**

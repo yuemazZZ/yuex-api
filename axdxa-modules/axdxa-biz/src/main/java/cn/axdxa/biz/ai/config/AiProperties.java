@@ -66,4 +66,44 @@ public class AiProperties {
      * 单次调用内工具执行的最大轮数（每轮模型可发起一批工具调用）
      */
     private int maxToolIterations = 5;
+
+    /**
+     * 异步外部调用：工作线程并发数
+     */
+    private int asyncWorkerConcurrency = 4;
+
+    /**
+     * 异步任务轮询队列的间隔（毫秒）
+     */
+    private long asyncPollIntervalMs = 500;
+
+    /**
+     * 异步任务队列上限（QUEUED + RUNNING 总数超过即拒绝提交）
+     */
+    private int asyncQueueLimit = 500;
+
+    /**
+     * 异步任务结果保留小时数（轮询成功结果 / 失败信息的保留期）
+     */
+    private int asyncResultTtlHours = 24;
+
+    /**
+     * 是否启动异步任务轮询消费者（默认 true）
+     */
+    private boolean asyncWorkerEnabled = true;
+
+    /**
+     * RUNNING 任务超过多少分钟视为失联并回收为 FAILED
+     */
+    private int asyncStaleMinutes = 15;
+
+    /**
+     * 流式执行专用线程池最大线程数
+     */
+    private int streamMaxThreads = 32;
+
+    /**
+     * 流式执行专用线程池等待队列容量
+     */
+    private int streamQueueCapacity = 64;
 }

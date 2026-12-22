@@ -100,7 +100,7 @@ ccsa-axd-api/
 | [法规标准解析与隐患条款检索方案](docs/法规标准解析与隐患条款检索方案.md) | MinerU / AI 独立解析对照、人工可编辑 Markdown 与局部再处理、按条装配、MySQL 8.0 + Milvus 存储与检索（规划中，未实现） |
 | [源仓库法规解析规则分析](docs/legislation-parser-analysis-2026-12-18.md) | 只读分析 `ai-hazard-inspection` 的 legislation 切分规则、测试与差距（移植前调研，未移植） |
 | [AI 模型定义与模型切换方案](docs/AI模型定义与模型切换方案.md) | 供应商 / 模型 / 场景三表、能力与默认参数、会话级联网/思考开关、凭据安全与 Spring AI 2 接入边界（P1 已实现；P2 进行中：Spring AI 2 依赖已引入，调用与对话待接入） |
-| [智能体定义与后端服务调用方案](docs/智能体定义与后端服务调用方案.md) | 页面创建智能体、草稿 / 版本发布、JSON 结构化输出、`AiAgentInvoker` 后端服务调用、外部系统 `/open` HTTP 接口（签名 / 授权 / 限流 / 幂等）、同步与流式（SSE）、运行记录与分期（P1 前后端已实现，待真实模型 / 外部系统联调验收） |
+| [智能体定义与后端服务调用方案](docs/智能体定义与后端服务调用方案.md) | 页面创建智能体、草稿 / 版本发布、JSON 结构化输出、`AiAgentInvoker` 后端服务调用、外部系统 `/open` HTTP 接口（签名 / 授权 / 限流 / 幂等）、同步 `/invoke`、异步任务 `/runs`（提交 / 轮询 / 取消，持久幂等 + 有界队列 worker）、流式 SSE（有界线程池）、运行记录与分期（P1 前后端与外部异步任务已实现，待真实模型 / 外部系统联调验收） |
 | [智能体记忆与上下文压缩方案](docs/智能体记忆与上下文压缩方案.md) | P2-0/P2-1/P2-3a 已实现：Spring Boot 4.2.0 + Spring AI 2.1.0 + Extensions 2.1.0.1；Session API + JDBC 会话记忆与内建上下文压缩；`endUser` 必传与 scope 隔离；长期记忆数据库 + 7 个 `memory_*` 工具 + 关键字检索（借鉴 AutoMemoryTools）；Milvus 依赖已引入但默认关闭，向量检索 P2-3b 后续再做 |
 
 ---
@@ -182,11 +182,14 @@ psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_2026
 # 9) 智能体长期记忆增量（biz_ai_agent_memory 1 张表）
 psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261222_ai_agent_memory.sql
 
-# 10) SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库）
+# 10) 外部异步调用任务增量（biz_ai_agent_task 1 张表）
+psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_20261222_ai_agent_async_task.sql
+
+# 11) SnailJob 调度中心 schema（23 张 sj_* 表，与业务表同库）
 psql -U root -d postgres -v ON_ERROR_STOP=1 -f script/sql/postgres/postgres_ry_job.sql
 ```
 
-**MySQL（prod / 存量库）**：`script/sql/ry_vue_5.X.sql` 为应用库基线 V5（2026-12-17 修订：移除 AI 模块、示例模块与演示数据，32 张表；与 PostgreSQL 版同源），`ry_job.sql` 为 SnailJob schema，`20261204_flow_audit_fix.sql` / `20261222_ai_model_definition.sql` / `20261222_ai_model_type_embedding.sql` / `20261222_ai_model_type_rerank_image.sql` / `20261222_ai_scene_non_chat.sql` / `20261222_ai_agent.sql` / `20261222_ai_agent_session.sql` / `20261222_ai_agent_memory.sql` 为增量（已折叠的旧增量不再保留）：
+**MySQL（prod / 存量库）**：`script/sql/ry_vue_5.X.sql` 为应用库基线 V5（2026-12-17 修订：移除 AI 模块、示例模块与演示数据，32 张表；与 PostgreSQL 版同源），`ry_job.sql` 为 SnailJob schema，`20261204_flow_audit_fix.sql` / `20261222_ai_model_definition.sql` / `20261222_ai_model_type_embedding.sql` / `20261222_ai_model_type_rerank_image.sql` / `20261222_ai_scene_non_chat.sql` / `20261222_ai_agent.sql` / `20261222_ai_agent_session.sql` / `20261222_ai_agent_memory.sql` / `20261222_ai_agent_async_task.sql` 为增量（已折叠的旧增量不再保留）：
 
 ```bash
 # 1) 建库（脚本本身不含 CREATE DATABASE / USE；库名 axdxa-vue 含中划线，SQL 中必须用反引号包裹）
@@ -203,6 +206,7 @@ mysql -u root -p axdxa-vue < script/sql/20261222_ai_scene_non_chat.sql
 mysql -u root -p axdxa-vue < script/sql/20261222_ai_agent.sql
 mysql -u root -p axdxa-vue < script/sql/20261222_ai_agent_session.sql
 mysql -u root -p axdxa-vue < script/sql/20261222_ai_agent_memory.sql
+mysql -u root -p axdxa-vue < script/sql/20261222_ai_agent_async_task.sql
 ```
 
 #### 2. 启动后端
@@ -1653,8 +1657,9 @@ if (user == null) {
 | `AiModelType` | `biz.ai.enums` | AI 模型类型: CHAT(对话模型) / EMBEDDING(向量模型) / RERANK(排序模型) / IMAGE(图像模型)，对应字典 `biz_ai_model_type`；对话与智能体场景只使用 CHAT |
 | `AiSceneCode` | `biz.ai.enums` | AI 模型场景: CLIENT_CHAT(客户端对话) / AGENT(智能体) / EMBEDDING(向量化) / RERANK(重排序) / IMAGE(图像生成)，对应字典 `biz_ai_scene_code`；每个场景只接受与用途匹配的模型类型 |
 | `AiStatus` | `biz.ai.enums` | AI 通用启停状态: ENABLED(启用) / DISABLED(停用)，对应字典 `biz_ai_status` |
-| `AiAgentErrorCode` | `common.core.service.ai` | 智能体调用稳定错误码: AGENT_NOT_FOUND / AGENT_NOT_PUBLISHED / AGENT_DISABLED / AGENT_INPUT_INVALID / MODEL_NOT_ALLOWED / MODEL_UNAVAILABLE / AGENT_OUTPUT_INVALID / MODEL_TIMEOUT / MODEL_CALL_FAILED / AGENT_BUSY / AGENT_INTERNAL_ERROR / AUTH_INVALID / CALLER_FORBIDDEN / RATE_LIMITED / AGENT_DUPLICATE_REQUEST（Java 调用与外部 HTTP 共用） |
+| `AiAgentErrorCode` | `common.core.service.ai` | 智能体调用稳定错误码: AGENT_NOT_FOUND / AGENT_NOT_PUBLISHED / AGENT_DISABLED / AGENT_INPUT_INVALID / MODEL_NOT_ALLOWED / MODEL_UNAVAILABLE / AGENT_OUTPUT_INVALID / MODEL_TIMEOUT / MODEL_CALL_FAILED / AGENT_BUSY / AGENT_INTERNAL_ERROR / AUTH_INVALID / CALLER_FORBIDDEN / RATE_LIMITED / AGENT_DUPLICATE_REQUEST / TASK_NOT_FOUND（异步任务不存在或过期）/ TASK_NOT_CANCELLABLE（异步任务已开始或已结束）（Java 调用、外部 HTTP 同步/异步与流式共用） |
 | `AiAgentRunStatus` | `biz.ai.agent.enums` | 智能体运行状态: RUNNING(执行中) / SUCCESS(成功) / FAILED(失败) |
+| `AiAgentTaskStatus` | `biz.ai.agent.enums` | 外部异步调用任务状态: QUEUED(排队中) / RUNNING(执行中) / SUCCESS(成功) / FAILED(失败) / CANCELLED(已取消，仅排队中可取消) |
 | `AiAgentCallerType` | `biz.ai.agent.enums` | 智能体调用来源: SERVICE(后端服务) / HTTP(外部系统) / ADMIN_DEBUG(管理端调试) |
 | `AiAgentOutputFormat` | `biz.ai.agent.enums` | 智能体输出格式: TEXT(文本) / JSON(JSON 结构化输出，需 JSON Schema) |
 
@@ -1715,6 +1720,7 @@ java -jar target/axdxa-admin.jar
 | `20261222_ai_agent.sql` | **增量脚本**：AI 智能体 5 张表（`biz_ai_agent` / `biz_ai_agent_version` / `biz_ai_agent_run` / `biz_ai_agent_caller` / `biz_ai_agent_caller_agent`）+ 智能体/调用方/运行记录菜单及权限 + 管理员授权；在全部 AI 模型增量之后执行 |
 | `20261222_ai_agent_session.sql` | **增量脚本**：Spring AI 2.1 Session API 的 JDBC 仓库 3 张表（`AI_SESSION` / `AI_SESSION_INDEX` / `AI_SESSION_EVENT`，与官方 `spring-ai-session-jdbc` schema 一致）；在 `20261222_ai_agent.sql` 之后执行 |
 | `20261222_ai_agent_memory.sql` | **增量脚本**：长期记忆 `biz_ai_agent_memory` 1 张表（scope_hash 隔离、memory_key 唯一、ttl_at）；在 `20261222_ai_agent_session.sql` 之后执行 |
+| `20261222_ai_agent_async_task.sql` | **增量脚本**：外部异步调用任务 `biz_ai_agent_task` 1 张表（`/runs` 提交、轮询、取消；caller_id + request_id 唯一幂等）；在 `20261222_ai_agent_memory.sql` 之后执行 |
 
 **PostgreSQL 17.12（dev 默认）** —— `script/sql/postgres/`：
 
@@ -1729,9 +1735,10 @@ java -jar target/axdxa-admin.jar
 | `postgres_20261222_ai_agent.sql` | 对应 MySQL 的 AI 智能体增量：5 张表 + 菜单/权限/管理员授权 |
 | `postgres_20261222_ai_agent_session.sql` | 对应 MySQL 的 Session JDBC 增量：`AI_SESSION` / `AI_SESSION_INDEX` / `AI_SESSION_EVENT` |
 | `postgres_20261222_ai_agent_memory.sql` | 对应 MySQL 的长期记忆增量：`biz_ai_agent_memory` |
+| `postgres_20261222_ai_agent_async_task.sql` | 对应 MySQL 的外部异步调用任务增量：`biz_ai_agent_task` |
 | `postgres_ry_job.sql` | SnailJob schema（与 MySQL V1 对齐：23 张 `sj_*` 表；仅 3 张配置表带种子数据；identity 起始值与 `ON UPDATE` 触发器还原 MySQL 语义） |
 
-执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_20261222_ai_model_definition.sql` → `postgres_20261222_ai_model_type_embedding.sql` → `postgres_20261222_ai_model_type_rerank_image.sql` → `postgres_20261222_ai_scene_non_chat.sql` → `postgres_20261222_ai_agent.sql` → `postgres_20261222_ai_agent_session.sql` → `postgres_20261222_ai_agent_memory.sql` → `postgres_ry_job.sql`；执行后应用库 44 张 + SnailJob 23 张，共 67 张表。dev 连接参数见 `axdxa-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
+执行顺序（PostgreSQL）：`postgres_ry_vue_5.X.sql` → `postgres_20261204_flow_audit_fix.sql` → `postgres_20261222_ai_model_definition.sql` → `postgres_20261222_ai_model_type_embedding.sql` → `postgres_20261222_ai_model_type_rerank_image.sql` → `postgres_20261222_ai_scene_non_chat.sql` → `postgres_20261222_ai_agent.sql` → `postgres_20261222_ai_agent_session.sql` → `postgres_20261222_ai_agent_memory.sql` → `postgres_20261222_ai_agent_async_task.sql` → `postgres_ry_job.sql`；执行后应用库 45 张 + SnailJob 23 张，共 68 张表。dev 连接参数见 `axdxa-admin/src/main/resources/application-dev.yml`（PostgreSQL 17.12 / 数据库 `postgres`）；Docker Compose 的 `postgres17` 自带 **pgvector 0.8.7** 扩展（容器首次初始化时由 `script/docker/postgres17/init/01-create-vector-extension.sql` 创建；当前基线无 vector 列，不依赖该扩展）。
 
 > **PostgreSQL 方言差异**（详见各脚本文件头）：
 > - `tinyint(1)` → `boolean`（`sys_role.menu_check_strictly` / `dept_check_strictly`），`tinyint` → `smallint`，`datetime`/`timestamp(3)` → `timestamp`/`timestamp(3)`，`text/mediumtext/longtext` → `text`，`decimal` → `numeric`，`bigint unsigned` → `bigint`；

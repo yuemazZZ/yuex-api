@@ -85,6 +85,29 @@ public class AgentOpenAuthService {
      * @return 调用方上下文
      */
     public AgentCallerContext authenticate(HttpServletRequest request, String rawBody, String agentCode) {
+        return authenticateInternal(request, rawBody, agentCode);
+    }
+
+    /**
+     * 仅校验调用方身份（任务状态 / 取消接口使用，不校验具体 agentCode 授权；由任务归属校验兜底）
+     *
+     * @param request HTTP 请求
+     * @param rawBody 原始请求体（GET 传空串）
+     * @return 调用方上下文
+     */
+    public AgentCallerContext authenticateCaller(HttpServletRequest request, String rawBody) {
+        return authenticateInternal(request, rawBody, null);
+    }
+
+    /**
+     * 认证实现（agentCode 为空时跳过智能体授权校验）
+     *
+     * @param request   HTTP 请求
+     * @param rawBody   原始请求体
+     * @param agentCode 智能体编码（可空）
+     * @return 调用方上下文
+     */
+    private AgentCallerContext authenticateInternal(HttpServletRequest request, String rawBody, String agentCode) {
         String appKey = trimHeader(request.getHeader(HEADER_APP_KEY));
         String timestamp = trimHeader(request.getHeader(HEADER_TIMESTAMP));
         String nonce = trimHeader(request.getHeader(HEADER_NONCE));
@@ -153,14 +176,16 @@ public class AgentOpenAuthService {
                 throw new AiAgentInvokeException(AiAgentErrorCode.CALLER_FORBIDDEN, "来源 IP 不在白名单内");
             }
         }
-        // 6. 该调用方是否已授权该智能体
-        AiAgent agent = agentMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers.<AiAgent>lambdaQuery()
-            .eq(AiAgent::getAgentCode, agentCode));
-        if (agent == null) {
-            throw new AiAgentInvokeException(AiAgentErrorCode.AGENT_NOT_FOUND, "智能体不存在：" + agentCode);
-        }
-        if (!callerService.isAgentGranted(caller.getCallerId(), agent.getAgentId())) {
-            throw new AiAgentInvokeException(AiAgentErrorCode.CALLER_FORBIDDEN, "调用方未获授权调用该智能体");
+        // 6. 该调用方是否已授权该智能体（任务状态 / 取消接口不涉及 agentCode，只校验调用方身份）
+        if (agentCode != null) {
+            AiAgent agent = agentMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers.<AiAgent>lambdaQuery()
+                .eq(AiAgent::getAgentCode, agentCode));
+            if (agent == null) {
+                throw new AiAgentInvokeException(AiAgentErrorCode.AGENT_NOT_FOUND, "智能体不存在：" + agentCode);
+            }
+            if (!callerService.isAgentGranted(caller.getCallerId(), agent.getAgentId())) {
+                throw new AiAgentInvokeException(AiAgentErrorCode.CALLER_FORBIDDEN, "调用方未获授权调用该智能体");
+            }
         }
         // 7. 按调用方的 QPS 限流
         int qps = caller.getRateLimitQps() != null && caller.getRateLimitQps() > 0

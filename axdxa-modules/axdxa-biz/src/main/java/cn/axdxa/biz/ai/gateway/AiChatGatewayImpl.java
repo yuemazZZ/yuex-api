@@ -430,8 +430,13 @@ public class AiChatGatewayImpl implements IAiChatGateway {
     private ChatResponse callWithTools(OpenAiChatModel chatModel, Prompt prompt, AiResolvedModel model) {
         ToolCallingManager toolCallingManager = ToolCallingManager.builder().build();
         int maxRounds = Math.max(1, aiProperties.getMaxToolIterations());
+        int timeoutSeconds = Math.max(1, aiProperties.getChatTimeoutSeconds());
+        long deadlineNanos = System.nanoTime() + timeoutSeconds * 1_000_000_000L;
         ChatResponse response = null;
         for (int round = 0; round <= maxRounds; round++) {
+            if (round > 0 && System.nanoTime() > deadlineNanos) {
+                throw new AiAgentInvokeException(AiAgentErrorCode.MODEL_TIMEOUT, "模型调用超时（工具调用轮次超过总时间预算）");
+            }
             response = chatModel.call(prompt);
             if (response == null) {
                 throw new AiAgentInvokeException(AiAgentErrorCode.MODEL_CALL_FAILED, "模型未返回任何结果");

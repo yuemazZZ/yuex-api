@@ -3,6 +3,9 @@ package cn.axdxa.biz.ai.agent.open;
 import cn.axdxa.biz.ai.agent.domain.dto.AgentCallerContext;
 import cn.axdxa.biz.ai.agent.domain.dto.AiAgentOpenRequest;
 import cn.axdxa.biz.ai.agent.domain.dto.AiAgentOpenResponse;
+import cn.axdxa.biz.ai.agent.domain.dto.AiAgentTaskOpenResponse;
+import cn.axdxa.biz.ai.agent.domain.AiAgentTask;
+import cn.axdxa.biz.ai.agent.service.AiAgentTaskService;
 import cn.axdxa.common.core.service.ai.AiAgentErrorCode;
 import cn.axdxa.common.core.service.ai.AiAgentInvokeException;
 import cn.axdxa.common.core.service.ai.AiAgentInvokeResult;
@@ -19,6 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,6 +48,9 @@ public class AiAgentOpenController {
 
     /** 幂等与调用编排服务 */
     private final AgentOpenInvokeService openInvokeService;
+
+    /** 外部异步任务服务 */
+    private final AiAgentTaskService taskService;
 
     /**
      * 同步调用一个已发布、已启用的智能体
@@ -193,6 +200,98 @@ public class AiAgentOpenController {
             case MODEL_CALL_FAILED, AGENT_OUTPUT_INVALID -> HttpStatus.BAD_GATEWAY;
             case MODEL_TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
             case AGENT_INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case TASK_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case TASK_NOT_CANCELLABLE -> HttpStatus.CONFLICT;
         };
+    }
+
+    /**
+     * 提交异步调用任务：立即返回 202 + 任务ID，由后台工作线程按队列执行
+     *
+     * @param agentCode 智能体编码
+     * @param rawBody   原始请求体（与同步 /invoke 相同，另支持 sessionKey / endUser / userType）
+     * @param request   HTTP 请求（必须带 X-Request-Id，用于持久幂等）
+     * @return 202 + 任务视图（含 status=QUEUED）
+     */
+    @PostMapping("/{agentCode}/runs")
+    public ResponseEntity<AiAgentTaskOpenResponse> submitRun(@PathVariable String agentCode,
+                                                             @RequestBody(required = false) String rawBody,
+                                                             HttpServletRequest request) {
+        try {
+            AgentCallerContext caller = authService.authenticate(request, rawBody, agentCode);
+            String requestId = request.getHeader(AgentOpenAuthService.HEADER_REQUEST_ID);
+            requestId = requestId == null ? null : requestId.trim();
+            if (requestId == null || !requestId.matches("^[A-Za-z0-9_-]{8,64}$")) {
+                throw new AiAgentInvokeException(AiAgentErrorCode.AGENT_INPUT_INVALID,
+                    "X-Request-Id 必填，长度 8~64，仅允许字母、数字、下划线、中划线");
+            }
+            AiAgentOpenRequest body;
+            try {
+                body = StringUtils.isBlank(rawBody) ? new AiAgentOpenRequest()
+                    : JsonUtils.parseObject(rawBody, AiAgentOpenRequest.class);
+                if (body == null) {
+                    body = new AiAgentOpenRequest();
+                }
+            } catch (Exception e) {
+                throw new AiAgentInvokeException(AiAgentErrorCode.AGENT_INPUT_INVALID, "请求体不是合法 JSON");
+            }
+            AiAgentTask task = taskService.submit(caller, agentCode, body, requestId);
+            return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(AiAgentTaskOpenResponse.success(taskService.view(task.getTaskId(), caller.getCallerId())));
+        } catch (AiAgentInvokeException e) {
+            return ResponseEntity.status(toHttpStatus(e.getErrorCode()))
+                .body(AiAgentTaskOpenResponse.fail(e.getErrorCode().name(), e.getMessage()));
+        } catch (Exception e) {
+            log.error("AI 智能体异步任务提交异常，agentCode={}", agentCode, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(AiAgentTaskOpenResponse.fail(AiAgentErrorCode.AGENT_INTERNAL_ERROR.name(), "服务内部错误"));
+        }
+    }
+
+    /**
+     * 查询异步任务状态与结果（只能查本调用方自己的任务；结果保留到期后返回 TASK_NOT_FOUND）
+     *
+     * @param taskId  任务ID（提交接口返回的 runId）
+     * @param request HTTP 请求（签名鉴权）
+     * @return 任务视图（QUEUED / RUNNING / SUCCESS / FAILED / CANCELLED）
+     */
+    @GetMapping("/runs/{taskId}")
+    public ResponseEntity<AiAgentTaskOpenResponse> getRun(@PathVariable Long taskId, HttpServletRequest request) {
+        try {
+            AgentCallerContext caller = authService.authenticateCaller(request, "");
+            return ResponseEntity.ok(AiAgentTaskOpenResponse.success(taskService.view(taskId, caller.getCallerId())));
+        } catch (AiAgentInvokeException e) {
+            return ResponseEntity.status(toHttpStatus(e.getErrorCode()))
+                .body(AiAgentTaskOpenResponse.fail(e.getErrorCode().name(), e.getMessage()));
+        } catch (Exception e) {
+            log.error("AI 智能体异步任务查询异常，taskId={}", taskId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(AiAgentTaskOpenResponse.fail(AiAgentErrorCode.AGENT_INTERNAL_ERROR.name(), "服务内部错误"));
+        }
+    }
+
+    /**
+     * 取消排队中的异步任务（已开始执行 / 已结束不可取消）
+     *
+     * @param taskId  任务ID
+     * @param rawBody 原始请求体（通常为空，参与签名）
+     * @param request HTTP 请求
+     * @return 取消后的任务视图
+     */
+    @PostMapping("/runs/{taskId}/cancel")
+    public ResponseEntity<AiAgentTaskOpenResponse> cancelRun(@PathVariable Long taskId,
+                                                             @RequestBody(required = false) String rawBody,
+                                                             HttpServletRequest request) {
+        try {
+            AgentCallerContext caller = authService.authenticateCaller(request, rawBody == null ? "" : rawBody);
+            return ResponseEntity.ok(AiAgentTaskOpenResponse.success(taskService.cancel(taskId, caller.getCallerId())));
+        } catch (AiAgentInvokeException e) {
+            return ResponseEntity.status(toHttpStatus(e.getErrorCode()))
+                .body(AiAgentTaskOpenResponse.fail(e.getErrorCode().name(), e.getMessage()));
+        } catch (Exception e) {
+            log.error("AI 智能体异步任务取消失败，taskId={}", taskId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(AiAgentTaskOpenResponse.fail(AiAgentErrorCode.AGENT_INTERNAL_ERROR.name(), "服务内部错误"));
+        }
     }
 }

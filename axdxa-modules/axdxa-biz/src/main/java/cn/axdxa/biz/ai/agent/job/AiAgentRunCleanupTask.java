@@ -2,6 +2,7 @@ package cn.axdxa.biz.ai.agent.job;
 
 import cn.axdxa.biz.ai.agent.service.IAiAgentRunService;
 import cn.axdxa.biz.ai.agent.session.AiAgentMemoryService;
+import cn.axdxa.biz.ai.agent.service.AiAgentTaskService;
 import com.aizuda.snailjob.client.job.core.annotation.JobExecutor;
 import com.aizuda.snailjob.client.job.core.dto.JobArgs;
 import com.aizuda.snailjob.model.dto.ExecuteResult;
@@ -37,6 +38,9 @@ public class AiAgentRunCleanupTask {
     /** 长期记忆服务（清理到期记忆） */
     private final AiAgentMemoryService memoryService;
 
+    /** 外部异步任务服务（清理结果已过期的任务） */
+    private final AiAgentTaskService taskService;
+
     /**
      * 执行运行记录清理
      *
@@ -47,7 +51,8 @@ public class AiAgentRunCleanupTask {
         int deleted = aiAgentRunService.cleanExpiredRuns();
         int deletedSessions = sessionService.deleteExpiredSessions(Instant.now());
         int deletedMemories = memoryService.deleteExpired();
+        int deletedTasks = taskService.cleanupExpired();
         return ExecuteResult.success("deletedRuns=" + deleted + ", deletedSessions=" + deletedSessions
-            + ", deletedMemories=" + deletedMemories);
+            + ", deletedMemories=" + deletedMemories + ", deletedTasks=" + deletedTasks);
     }
 }

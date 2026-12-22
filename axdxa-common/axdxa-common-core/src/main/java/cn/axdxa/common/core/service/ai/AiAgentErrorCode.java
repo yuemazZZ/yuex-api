@@ -51,5 +51,11 @@ public enum AiAgentErrorCode {
     RATE_LIMITED,
 
     /** 同一 requestId 正在执行中 */
-    AGENT_DUPLICATE_REQUEST
+    AGENT_DUPLICATE_REQUEST,
+
+    /** 异步任务不存在（或不属于当前调用方 / 已过期） */
+    TASK_NOT_FOUND,
+
+    /** 异步任务已开始执行或已结束，不能取消 */
+    TASK_NOT_CANCELLABLE
 }

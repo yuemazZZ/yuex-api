@@ -151,6 +151,16 @@ axdxa:
       metric-type: COSINE
       index-type: AUTOINDEX
       initialize-schema: false
+    # 异步外部调用（/open/ai/agent/**/runs）：有界任务队列与结果保留
+    async-worker-concurrency: 4
+    async-poll-interval-ms: 500
+    async-queue-limit: 500
+    async-result-ttl-hours: 24
+    async-worker-enabled: true
+    async-stale-minutes: 15
+    # 流式（SSE）专用有界线程池
+    stream-max-threads: 32
+    stream-queue-capacity: 64
 
 # MyBatisPlus配置
 # https://baomidou.com/config/
